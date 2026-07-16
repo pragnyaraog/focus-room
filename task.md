@@ -1,0 +1,34 @@
+# Tasks - Studyroom App Frontend
+
+- [x] Project Setup & Config Files
+  - [x] Write `package.json`
+  - [x] Write `next.config.js`
+  - [x] Write `tailwind.config.js`
+  - [x] Write `postcss.config.js`
+  - [x] Write `jsconfig.json`
+  - [x] Run `npm install`
+- [x] Base Styles & Providers
+  - [x] Write `app/globals.css`
+  - [x] Write `app/layout.jsx` (Root layout)
+- [x] UI Primitives & Commons
+  - [x] Write `components/common/Logo.jsx`
+  - [x] Write UI Components: `button.jsx`, `input.jsx`, `label.jsx`, `card.jsx`, `separator.jsx`, `dropdown-menu.jsx`, `sheet.jsx`
+- [x] App Shell Layout & Navigation
+  - [x] Write `components/layout/SidebarItem.jsx`
+  - [x] Write `components/layout/Sidebar.jsx`
+  - [x] Write `components/navigation/Navbar.jsx`
+  - [x] Write `components/navigation/UserMenu.jsx`
+  - [x] Write `components/navigation/MobileNav.jsx`
+  - [x] Write `components/layout/MainLayout.jsx`
+  - [x] Write `app/(dashboard)/dashboard/page.jsx` (Placeholder page)
+- [x] Authentication Forms & Pages
+  - [x] Write `components/auth/OAuthButtons.jsx`
+  - [x] Write `components/auth/PasswordStrengthMeter.jsx`
+  - [x] Write `components/auth/LoginForm.jsx`
+  - [x] Write `components/auth/SignupForm.jsx`
+  - [x] Write `app/(auth)/layout.jsx`
+  - [x] Write `app/(auth)/login/page.jsx`
+  - [x] Write `app/(auth)/signup/page.jsx`
+- [ ] Verification & Build Checking
+  - [ ] Run local development server
+  - [ ] Verify pages layout, responsive behavior, validation, and transitions

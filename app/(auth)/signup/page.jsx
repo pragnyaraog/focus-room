@@ -1,1 +1,6 @@
-export default function Dummy() { return <div>Under Construction</div> }
+import React from "react"
+import SignupForm from "@/components/auth/SignupForm"
+
+export default function SignupPage() {
+  return <SignupForm />
+}

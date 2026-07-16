@@ -1,1 +1,6 @@
-export default function Dummy() { return <div>Under Construction</div> }
+import React from "react"
+import LoginForm from "@/components/auth/LoginForm"
+
+export default function LoginPage() {
+  return <LoginForm />
+}

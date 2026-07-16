@@ -1,4 +1,4 @@
-// File: /Users/varunreddy/Desktop/focusroom/app/(dashboard)/notes/page.jsx
+// File: C:\Users\pragn\OneDrive\Desktop\New folder\focus-room\app\(dashboard)\notes\page.jsx
 import * as entry from '../../../../../app/(dashboard)/notes/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

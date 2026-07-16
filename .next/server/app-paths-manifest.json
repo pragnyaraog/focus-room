@@ -1,9 +1,11 @@
 {
   "/(dashboard)/dashboard/page": "app/(dashboard)/dashboard/page.js",
+  "/(marketing)/page": "app/(marketing)/page.js",
+  "/(auth)/signup/page": "app/(auth)/signup/page.js",
+  "/(auth)/login/page": "app/(auth)/login/page.js",
   "/(dashboard)/study-rooms/page": "app/(dashboard)/study-rooms/page.js",
   "/(dashboard)/ai-matching/page": "app/(dashboard)/ai-matching/page.js",
   "/(dashboard)/doubt-solver/page": "app/(dashboard)/doubt-solver/page.js",
   "/(dashboard)/notes/page": "app/(dashboard)/notes/page.js",
-  "/(dashboard)/analytics/page": "app/(dashboard)/analytics/page.js",
-  "/(dashboard)/calendar/page": "app/(dashboard)/calendar/page.js"
+  "/(dashboard)/analytics/page": "app/(dashboard)/analytics/page.js"
 }

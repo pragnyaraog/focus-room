@@ -1,4 +1,4 @@
-// File: /Users/varunreddy/Desktop/focusroom/app/(dashboard)/doubt-solver/page.jsx
+// File: C:\Users\pragn\OneDrive\Desktop\New folder\focus-room\app\(dashboard)\doubt-solver\page.jsx
 import * as entry from '../../../../../app/(dashboard)/doubt-solver/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

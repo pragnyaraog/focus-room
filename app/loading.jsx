@@ -1,9 +1,10 @@
-import React from 'react';
+import React from "react"
+import { Loader2 } from "lucide-react"
 
-export default function RootLoading() {
+export default function Loading() {
   return (
-    <div className="min-h-screen bg-[#0A0E1A] flex flex-col items-center justify-center">
-      <div className="w-10 h-10 border-4 border-amber-500/20 border-t-amber-500 rounded-full animate-spin" />
+    <div className="flex flex-col items-center justify-center min-h-[50vh]">
+      <Loader2 className="w-8 h-8 animate-spin text-brand-amber-light" />
     </div>
-  );
+  )
 }
