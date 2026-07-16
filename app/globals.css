@@ -107,6 +107,16 @@
     background-size: 24px 24px, 24px 24px, 96px 96px, 96px 96px;
   }
 
+  /* Landing page — small CSS grid paper texture */
+  .landing-grid-bg {
+    background-color: #000000;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-position: center center;
+  }
+
   /* Surface card — flat, defined by border contrast */
   .surface-card {
     background-color: var(--bg-card);
@@ -166,4 +176,21 @@
   );
   background-size: 200% 100%;
   animation: shimmer 1.5s linear infinite;
+}
+
+/* ─── Pulse Glow Highlight for core tagline ─── */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(255, 142, 114, 0.1), inset 0 0 4px rgba(255, 142, 114, 0.05);
+    border-color: rgba(255, 142, 114, 0.15);
+    background-color: rgba(255, 142, 114, 0.06);
+  }
+  50% {
+    box-shadow: 0 0 25px rgba(255, 142, 114, 0.35), inset 0 0 8px rgba(255, 142, 114, 0.15);
+    border-color: rgba(255, 142, 114, 0.5);
+    background-color: rgba(255, 142, 114, 0.16);
+  }
+}
+.pulse-glow-highlight {
+  animation: pulse-glow 3s infinite ease-in-out;
 }
