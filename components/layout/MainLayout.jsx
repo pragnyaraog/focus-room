@@ -4,9 +4,12 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
   LayoutDashboard, Video, Brain, HelpCircle, FileText,
-  BarChart2, Calendar, Settings, LogOut, Bell, Search,
+  BarChart2, Calendar, Settings, LogOut, Search,
   Menu, X, BookOpen, Users, ChevronDown
 } from 'lucide-react';
+import StreakIndicator from '@/components/navigation/StreakIndicator';
+import NotificationBell from '@/components/navigation/NotificationBell';
+import UserMenu from '@/components/navigation/UserMenu';
 
 const navItems = [
   { name: 'Dashboard',     icon: LayoutDashboard, href: '/dashboard' },
@@ -14,8 +17,7 @@ const navItems = [
   { name: 'AI Match',      icon: Brain,            href: '/ai-matching' },
   { name: 'Doubt Solver',  icon: HelpCircle,       href: '/doubt-solver' },
   { name: 'Notes',         icon: FileText,         href: '/notes' },
-  { name: 'Analytics',     icon: BarChart2,        href: '/analytics' },
-  { name: 'Calendar',      icon: Calendar,         href: '/calendar' },
+  { name: 'Calendar',      icon: Calendar,         href: '/planner' },
 ];
 
 const bottomItems = [
@@ -156,21 +158,11 @@ export default function MainLayout({ children }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {/* Notifications */}
-            <button className="relative p-2 rounded-lg bg-transparent hover:bg-white/[0.04] text-[#737171] hover:text-[#FDFDFD] transition-colors">
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-[#B36357] rounded-full" />
-            </button>
-
-            {/* Profile avatar */}
-            <button className="w-7 h-7 rounded-full overflow-hidden border border-[#2A2D33] hover:border-accent transition-colors">
-              <img
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=64&q=80"
-                alt="Profile"
-                className="w-full h-full object-cover"
-              />
-            </button>
+          {/* ── Right section: Streak · Bell · User ── */}
+          <div className="flex items-center gap-3">
+            <StreakIndicator streakCount={12} />
+            <NotificationBell unreadCount={3} />
+            <UserMenu />
           </div>
         </header>
 
