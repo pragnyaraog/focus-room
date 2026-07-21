@@ -51,6 +51,16 @@ export default function MainLayout({ children }) {
     return false;
   };
 
+  const isVideoRoom = pathname && pathname.startsWith('/study-rooms/') && pathname !== '/study-rooms/new';
+
+  if (isVideoRoom) {
+    return (
+      <div className="min-h-screen bg-[#0D0F12] text-[#FDFDFD]">
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-transparent text-[#FDFDFD] flex flex-row font-sans antialiased overflow-x-hidden">
 

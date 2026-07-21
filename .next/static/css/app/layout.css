@@ -973,6 +973,9 @@ h1, h2, h3, h4, h5, h6 {
 .mt-6{
   margin-top: 1.5rem;
 }
+.mt-8{
+  margin-top: 2rem;
+}
 .mt-auto{
   margin-top: auto;
 }
@@ -1276,6 +1279,10 @@ h1, h2, h3, h4, h5, h6 {
 .w-\[72px\]{
   width: 72px;
 }
+.w-fit{
+  width: -moz-fit-content;
+  width: fit-content;
+}
 .w-full{
   width: 100%;
 }
@@ -1303,6 +1310,9 @@ h1, h2, h3, h4, h5, h6 {
 }
 .max-w-2xl{
   max-width: 42rem;
+}
+.max-w-3xl{
+  max-width: 48rem;
 }
 .max-w-4xl{
   max-width: 56rem;
@@ -1902,6 +1912,9 @@ h1, h2, h3, h4, h5, h6 {
 .border-\[\#2A2D33\]\/40{
   border-color: rgb(42 45 51 / 0.4);
 }
+.border-\[\#2A2D33\]\/60{
+  border-color: rgb(42 45 51 / 0.6);
+}
 .border-\[\#383b42\]{
   --tw-border-opacity: 1;
   border-color: rgb(56 59 66 / var(--tw-border-opacity, 1));
@@ -1937,6 +1950,9 @@ h1, h2, h3, h4, h5, h6 {
 }
 .border-\[\#D98B7D\]\/20{
   border-color: rgb(217 139 125 / 0.2);
+}
+.border-\[\#EF4444\]\/20{
+  border-color: rgb(239 68 68 / 0.2);
 }
 .border-\[\#EF4444\]\/30{
   border-color: rgb(239 68 68 / 0.3);
@@ -2407,6 +2423,9 @@ h1, h2, h3, h4, h5, h6 {
 .bg-canvas{
   --tw-bg-opacity: 1;
   background-color: rgb(13 15 18 / var(--tw-bg-opacity, 1));
+}
+.bg-canvas\/80{
+  background-color: rgb(13 15 18 / 0.8);
 }
 .bg-cyan-500{
   --tw-bg-opacity: 1;
@@ -3015,8 +3034,15 @@ h1, h2, h3, h4, h5, h6 {
 .uppercase{
   text-transform: uppercase;
 }
+.normal-case{
+  text-transform: none;
+}
 .italic{
   font-style: italic;
+}
+.tabular-nums{
+  --tw-numeric-spacing: tabular-nums;
+  font-variant-numeric: var(--tw-ordinal) var(--tw-slashed-zero) var(--tw-numeric-figure) var(--tw-numeric-spacing) var(--tw-numeric-fraction);
 }
 .leading-5{
   line-height: 1.25rem;
@@ -3219,6 +3245,10 @@ h1, h2, h3, h4, h5, h6 {
   --tw-text-opacity: 1;
   color: rgb(74 222 128 / var(--tw-text-opacity, 1));
 }
+.text-green-500{
+  --tw-text-opacity: 1;
+  color: rgb(34 197 94 / var(--tw-text-opacity, 1));
+}
 .text-indigo-400{
   --tw-text-opacity: 1;
   color: rgb(129 140 248 / var(--tw-text-opacity, 1));
@@ -3355,6 +3385,9 @@ h1, h2, h3, h4, h5, h6 {
 .opacity-0{
   opacity: 0;
 }
+.opacity-25{
+  opacity: 0.25;
+}
 .opacity-30{
   opacity: 0.3;
 }
@@ -3372,6 +3405,9 @@ h1, h2, h3, h4, h5, h6 {
 }
 .opacity-75{
   opacity: 0.75;
+}
+.opacity-80{
+  opacity: 0.8;
 }
 .shadow-2xl{
   --tw-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
@@ -3411,6 +3447,14 @@ h1, h2, h3, h4, h5, h6 {
   --tw-shadow-color: rgb(179 99 87 / 0.2);
   --tw-shadow: var(--tw-shadow-colored);
 }
+.shadow-accent\/25{
+  --tw-shadow-color: rgb(179 99 87 / 0.25);
+  --tw-shadow: var(--tw-shadow-colored);
+}
+.shadow-accent\/30{
+  --tw-shadow-color: rgb(179 99 87 / 0.3);
+  --tw-shadow: var(--tw-shadow-colored);
+}
 .shadow-amber-500\/10{
   --tw-shadow-color: rgb(245 158 11 / 0.1);
   --tw-shadow: var(--tw-shadow-colored);
@@ -3425,6 +3469,10 @@ h1, h2, h3, h4, h5, h6 {
 }
 .shadow-black\/40{
   --tw-shadow-color: rgb(0 0 0 / 0.4);
+  --tw-shadow: var(--tw-shadow-colored);
+}
+.shadow-canvas\/40{
+  --tw-shadow-color: rgb(13 15 18 / 0.4);
   --tw-shadow: var(--tw-shadow-colored);
 }
 .shadow-indigo-950\/5{
@@ -3486,6 +3534,10 @@ h1, h2, h3, h4, h5, h6 {
 }
 .ring-offset-\[\#0D0F12\]{
   --tw-ring-offset-color: #0D0F12;
+}
+.blur{
+  --tw-blur: blur(8px);
+  filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow);
 }
 .blur-\[100px\]{
   --tw-blur: blur(100px);
@@ -4185,17 +4237,32 @@ h1, h2, h3, h4, h5, h6 {
 .disabled\:opacity-40:disabled{
   opacity: 0.4;
 }
+.disabled\:opacity-45:disabled{
+  opacity: 0.45;
+}
 .disabled\:opacity-50:disabled{
   opacity: 0.5;
 }
 .disabled\:opacity-60:disabled{
   opacity: 0.6;
 }
+.disabled\:hover\:bg-surface:hover:disabled{
+  --tw-bg-opacity: 1;
+  background-color: rgb(29 29 34 / var(--tw-bg-opacity, 1));
+}
+.disabled\:hover\:text-ink-secondary:hover:disabled{
+  --tw-text-opacity: 1;
+  color: rgb(158 155 154 / var(--tw-text-opacity, 1));
+}
 .group:hover .group-hover\:h-full{
   height: 100%;
 }
 .group\/btn:hover .group-hover\/btn\:translate-x-0\.5{
   --tw-translate-x: 0.125rem;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+.group:hover .group-hover\:-translate-x-0\.5{
+  --tw-translate-x: -0.125rem;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
 .group:hover .group-hover\:translate-x-0\.5{

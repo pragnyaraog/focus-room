@@ -1,7 +1,5 @@
 {
-  "/(dashboard)/study-rooms/page": "app/(dashboard)/study-rooms/page.js",
-  "/(auth)/login/page": "app/(auth)/login/page.js",
-  "/(marketing)/page": "app/(marketing)/page.js",
-  "/(dashboard)/dashboard/page": "app/(dashboard)/dashboard/page.js",
-  "/(auth)/signup/page": "app/(auth)/signup/page.js"
+  "/(dashboard)/notes/page": "app/(dashboard)/notes/page.js",
+  "/(dashboard)/study-rooms/new/page": "app/(dashboard)/study-rooms/new/page.js",
+  "/(dashboard)/study-rooms/page": "app/(dashboard)/study-rooms/page.js"
 }

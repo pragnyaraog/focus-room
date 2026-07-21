@@ -1,8 +1,72 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { aiRecommended, recentlyJoined } from './data/study-rooms-data';
 import { Sparkles, History, ArrowRight } from 'lucide-react';
 
-export default function SidebarWidgets() {
+export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJoinedRooms = [] }) {
+  // Compute dynamic AI recommendations based on search queries
+  const dynamicRecommendations = useMemo(() => {
+    if (!searchQuery.trim()) {
+      return aiRecommended;
+    }
+
+    const query = searchQuery.toLowerCase().trim();
+    const subjects = ['physics', 'chemistry', 'mathematics', 'computer science', 'biology'];
+    let targetSubject = '';
+
+    // 1. If user typed a subject directly
+    if (subjects.includes(query)) {
+      targetSubject = query;
+    } else {
+      // 2. If user entered a room name, find that room and extract its subject
+      const matchedRoom = rooms.find((r) => r.name.toLowerCase().includes(query));
+      if (matchedRoom) {
+        targetSubject = matchedRoom.subject.toLowerCase();
+      }
+    }
+
+    // 3. Fallback: check if query matches any part of a room's subject name
+    if (!targetSubject) {
+      const fallbackRoom = rooms.find((r) => r.subject.toLowerCase().includes(query));
+      if (fallbackRoom) {
+        targetSubject = fallbackRoom.subject.toLowerCase();
+      }
+    }
+
+    if (targetSubject) {
+      // Recommend other rooms matching the subject
+      const matchingRooms = rooms
+        .filter((r) => r.subject.toLowerCase() === targetSubject)
+        .map((r) => ({
+          id: `rec-dyn-${r.id}`,
+          name: r.name,
+          subject: r.subject,
+          aiMatch: Math.min(99, Math.max(90, r.aiMatch || 95)),
+        }));
+
+      if (matchingRooms.length > 0) {
+        return matchingRooms.slice(0, 3);
+      }
+    }
+
+    // Fallback: return rooms that match the search query directly by name
+    const textMatches = rooms
+      .filter((r) => r.name.toLowerCase().includes(query))
+      .map((r) => ({
+        id: `rec-dyn-${r.id}`,
+        name: r.name,
+        subject: r.subject,
+        aiMatch: 92,
+      }));
+
+    if (textMatches.length > 0) {
+      return textMatches.slice(0, 3);
+    }
+
+    return aiRecommended;
+  }, [searchQuery, rooms]);
+
+  const recentList = recentlyJoinedRooms.length > 0 ? recentlyJoinedRooms : recentlyJoined;
+
   return (
     <div className="space-y-6">
       
@@ -13,7 +77,7 @@ export default function SidebarWidgets() {
           <h3 className="font-heading font-semibold text-ink text-sm">AI Recommended</h3>
         </div>
         <div className="space-y-3">
-          {aiRecommended.map(room => (
+          {dynamicRecommendations.map(room => (
             <div key={room.id} className="group flex items-center justify-between p-3 rounded-lg border border-[#2A2D33] hover:border-[#8B5CF6]/50 bg-[#0D0F12] transition-colors cursor-pointer">
               <div>
                 <p className="text-sm font-medium text-ink group-hover:text-ink">{room.name}</p>
@@ -35,7 +99,7 @@ export default function SidebarWidgets() {
           <h3 className="font-heading font-semibold text-ink text-sm">Recently Joined</h3>
         </div>
         <div className="space-y-3">
-          {recentlyJoined.map(room => (
+          {recentList.map(room => (
             <div key={room.id} className="group flex items-center justify-between p-3 rounded-lg hover:bg-white/[0.02] transition-colors cursor-pointer">
               <div>
                 <p className="text-sm font-medium text-ink-secondary group-hover:text-ink">{room.name}</p>

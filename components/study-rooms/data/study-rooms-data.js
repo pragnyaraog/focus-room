@@ -24,6 +24,8 @@ export const dummyRooms = [
     isLive: true,
     timer: '01:24:00',
     aiMatch: 95,
+    isPrivate: false,
+    roomCode: 'MECH101',
   },
   {
     id: 'room-2',
@@ -42,6 +44,8 @@ export const dummyRooms = [
     isLive: false,
     startTime: 'Starts in 15m',
     aiMatch: 82,
+    isPrivate: true,
+    roomCode: 'CHEM202',
   },
   {
     id: 'room-3',
@@ -59,6 +63,8 @@ export const dummyRooms = [
     isLive: true,
     timer: '00:45:12',
     aiMatch: 60,
+    isPrivate: false,
+    roomCode: 'CALC303',
   },
   {
     id: 'room-4',
@@ -79,6 +85,8 @@ export const dummyRooms = [
     isLive: true,
     timer: '02:10:05',
     aiMatch: 88,
+    isPrivate: true,
+    roomCode: 'PYTH404',
   }
 ];
 
