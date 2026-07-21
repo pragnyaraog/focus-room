@@ -1,4 +1,8 @@
+.next/
+node_modules/
 .env.local
-node_modules
-.next/
-.next/
+.env*.local
+.vercel/
+*.tsbuildinfo
+logs/
+*.log
