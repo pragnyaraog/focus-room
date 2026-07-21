@@ -1,55 +1,125 @@
-import * as React from "react"
-import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
-import { cn } from "@/lib/utils"
+"use client";
 
-const DropdownMenu = DropdownMenuPrimitive.Root
-const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger
-const DropdownMenuGroup = DropdownMenuPrimitive.Group
-const DropdownMenuPortal = DropdownMenuPrimitive.Portal
+import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import { cn } from "@/lib/utils";
 
-const DropdownMenuContent = React.forwardRef(({ className, sideOffset = 4, ...props }, ref) => (
-    <DropdownMenuPrimitive.Portal>
-        <DropdownMenuPrimitive.Content
-            ref={ref}
-            sideOffset={sideOffset}
-            className={cn(
-                "z-50 min-w-[12rem] overflow-hidden rounded-lg border border-white/8 bg-surface p-1 text-white shadow-xl animate-in fade-in-80 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-                className
-            )}
-            {...props}
-        />
-    </DropdownMenuPrimitive.Portal>
-))
-DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName
+const DropdownContext = createContext(null);
 
-const DropdownMenuItem = React.forwardRef(({ className, inset, ...props }, ref) => (
-    <DropdownMenuPrimitive.Item
-        ref={ref}
-        className={cn(
-            "relative flex cursor-pointer select-none items-center rounded-md px-2.5 py-2 text-sm text-text-body outline-none transition-colors focus:bg-white/5 focus:text-white data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-            inset && "pl-8",
-            className
-        )}
-        {...props}
+export function DropdownMenu({ children }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    }
+    if (open) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [open]);
+
+  return (
+    <DropdownContext.Provider value={{ open, setOpen }}>
+      <div className="relative inline-block text-left" ref={containerRef}>
+        {children}
+      </div>
+    </DropdownContext.Provider>
+  );
+}
+
+export function DropdownMenuTrigger({ asChild, children, className, ...props }) {
+  const { open, setOpen } = useContext(DropdownContext);
+
+  const handleClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(!open);
+  };
+
+  if (asChild && React.isValidElement(children)) {
+    return React.cloneElement(children, {
+      onClick: handleClick,
+      ...props
+    });
+  }
+
+  return (
+    <button onClick={handleClick} type="button" className={className} {...props}>
+      {children}
+    </button>
+  );
+}
+
+export function DropdownMenuContent({ children, className = '', align = 'end', sideOffset = 4 }) {
+  const { open, setOpen } = useContext(DropdownContext);
+
+  if (!open) return null;
+
+  const alignmentClasses = align === 'start' ? 'left-0' : 'right-0';
+
+  return (
+    <div
+      className={cn(
+        `absolute ${alignmentClasses} mt-1.5 min-w-[12rem] rounded-lg bg-[#1D1D22] border border-[#2A2D33] shadow-xl ring-1 ring-black ring-opacity-5 focus:outline-none z-50 py-1 animate-in fade-in slide-in-from-top-1 duration-150`,
+        className
+      )}
+      style={{ marginTop: `${sideOffset}px` }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function DropdownMenuItem({ children, onClick, className = '', destructive = false, inset = false, ...props }) {
+  const { setOpen } = useContext(DropdownContext);
+
+  const handleClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(false);
+    onClick?.(e);
+  };
+
+  const hoverColor = destructive
+    ? 'text-red-400 hover:bg-red-500/10'
+    : 'text-[#9E9B9A] hover:text-[#FDFDFD] hover:bg-white/[0.04]';
+
+  return (
+    <button
+      onClick={handleClick}
+      type="button"
+      className={cn(
+        `w-full text-left px-3 py-1.5 text-xs font-medium transition-colors flex items-center gap-2 ${hoverColor}`,
+        inset && 'pl-8',
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function DropdownMenuSeparator({ className = '', ...props }) {
+  return (
+    <div
+      className={cn("-mx-1 my-1 h-px bg-[#2A2D33]", className)}
+      role="separator"
+      {...props}
     />
-))
-DropdownMenuItem.displayName = DropdownMenuPrimitive.Item.displayName
+  );
+}
 
-const DropdownMenuSeparator = React.forwardRef(({ className, ...props }, ref) => (
-    <DropdownMenuPrimitive.Separator
-        ref={ref}
-        className={cn("-mx-1 my-1 h-px bg-white/8", className)}
-        {...props}
-    />
-))
-DropdownMenuSeparator.displayName = DropdownMenuPrimitive.Separator.displayName
+// Passthrough stubs for API compatibility
+export function DropdownMenuGroup({ children }) {
+  return <>{children}</>;
+}
 
-export {
-    DropdownMenu,
-    DropdownMenuTrigger,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuPortal,
-    DropdownMenuGroup,
+export function DropdownMenuPortal({ children }) {
+  return <>{children}</>;
 }

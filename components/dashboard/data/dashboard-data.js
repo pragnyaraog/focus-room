@@ -45,13 +45,6 @@ export const quickActions = [
     icon: "Upload",
     href: "/notes",
   },
-  {
-    id: "view-analytics",
-    title: "View Analytics",
-    description: "Track hours, streaks and focus",
-    icon: "BarChart3",
-    href: "/analytics",
-  },
 ];
 
 export const studySubjects = [
@@ -356,7 +349,6 @@ export const navItems = [
   { name: "AI Matching", icon: "Users", href: "/ai-matching" },
   { name: "Doubt Solver", icon: "Sparkles", href: "/doubt-solver" },
   { name: "Notes", icon: "FileText", href: "/notes" },
-  { name: "Analytics", icon: "BarChart3", href: "/analytics" },
   { name: "Calendar", icon: "Calendar", href: "/calendar" },
   { name: "Notifications", icon: "Bell", href: "/notifications" },
   { name: "Profile", icon: "User", href: "/profile" },

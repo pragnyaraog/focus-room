@@ -39,10 +39,6 @@ export default function WeeklySnapshot({ hasError = false, onRetry }) {
           <span className="text-xs font-semibold text-slate-400 tracking-wider uppercase">
             This Week
           </span>
-          <a href="/analytics" className="text-xs font-medium text-slate-500 hover:text-amber-500 flex items-center gap-0.5 transition-colors">
-            View full analytics
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </a>
         </div>
 
         {/* Sparkline Bar Chart */}
