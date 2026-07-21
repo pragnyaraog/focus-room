@@ -116,6 +116,8 @@ export default function UpcomingSessions({ hasError = false, onRetry }) {
             <div>
               <a
                 href={`/study-rooms/${session.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="px-3 py-1.5 bg-transparent border border-amber-500/80 hover:border-amber-400 hover:bg-amber-500/10 text-amber-500 hover:text-amber-400 text-xs font-semibold rounded-lg transition-all duration-150"
               >
                 Join

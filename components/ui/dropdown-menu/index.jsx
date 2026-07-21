@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import { cn } from "@/lib/utils";
 
 const DropdownContext = createContext(null);
 
@@ -31,7 +32,7 @@ export function DropdownMenu({ children }) {
   );
 }
 
-export function DropdownMenuTrigger({ asChild, children, ...props }) {
+export function DropdownMenuTrigger({ asChild, children, className, ...props }) {
   const { open, setOpen } = useContext(DropdownContext);
 
   const handleClick = (e) => {
@@ -48,30 +49,33 @@ export function DropdownMenuTrigger({ asChild, children, ...props }) {
   }
 
   return (
-    <button onClick={handleClick} type="button" {...props}>
+    <button onClick={handleClick} type="button" className={className} {...props}>
       {children}
     </button>
   );
 }
 
-export function DropdownMenuContent({ children, className = '', align = 'right' }) {
+export function DropdownMenuContent({ children, className = '', align = 'end', sideOffset = 4 }) {
   const { open, setOpen } = useContext(DropdownContext);
 
   if (!open) return null;
 
-  const alignmentClasses = align === 'right' ? 'right-0' : 'left-0';
+  const alignmentClasses = align === 'start' ? 'left-0' : 'right-0';
 
   return (
     <div
-      className={`absolute ${alignmentClasses} mt-1.5 w-44 rounded-lg bg-[#1D1D22] border border-[#2A2D33] shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50 py-1 animate-in fade-in slide-in-from-top-1 duration-150 ${className}`}
-      onClick={() => setOpen(false)}
+      className={cn(
+        `absolute ${alignmentClasses} mt-1.5 min-w-[12rem] rounded-lg bg-[#1D1D22] border border-[#2A2D33] shadow-xl ring-1 ring-black ring-opacity-5 focus:outline-none z-50 py-1 animate-in fade-in slide-in-from-top-1 duration-150`,
+        className
+      )}
+      style={{ marginTop: `${sideOffset}px` }}
     >
       {children}
     </div>
   );
 }
 
-export function DropdownMenuItem({ children, onClick, className = '', destructive = false, ...props }) {
+export function DropdownMenuItem({ children, onClick, className = '', destructive = false, inset = false, ...props }) {
   const { setOpen } = useContext(DropdownContext);
 
   const handleClick = (e) => {
@@ -81,18 +85,41 @@ export function DropdownMenuItem({ children, onClick, className = '', destructiv
     onClick?.(e);
   };
 
-  const hoverColor = destructive 
-    ? 'text-red-400 hover:bg-red-500/10' 
+  const hoverColor = destructive
+    ? 'text-red-400 hover:bg-red-500/10'
     : 'text-[#9E9B9A] hover:text-[#FDFDFD] hover:bg-white/[0.04]';
 
   return (
     <button
       onClick={handleClick}
       type="button"
-      className={`w-full text-left px-3 py-1.5 text-xs font-medium transition-colors flex items-center gap-2 ${hoverColor} ${className}`}
+      className={cn(
+        `w-full text-left px-3 py-1.5 text-xs font-medium transition-colors flex items-center gap-2 ${hoverColor}`,
+        inset && 'pl-8',
+        className
+      )}
       {...props}
     >
       {children}
     </button>
   );
+}
+
+export function DropdownMenuSeparator({ className = '', ...props }) {
+  return (
+    <div
+      className={cn("-mx-1 my-1 h-px bg-[#2A2D33]", className)}
+      role="separator"
+      {...props}
+    />
+  );
+}
+
+// Passthrough stubs for API compatibility
+export function DropdownMenuGroup({ children }) {
+  return <>{children}</>;
+}
+
+export function DropdownMenuPortal({ children }) {
+  return <>{children}</>;
 }

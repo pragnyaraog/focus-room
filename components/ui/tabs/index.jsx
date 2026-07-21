@@ -4,17 +4,19 @@ import React, { createContext, useContext, useState } from 'react';
 
 const TabsContext = createContext();
 
-export function Tabs({ defaultValue, onValueChange, children, className = '' }) {
-  const [value, setValue] = useState(defaultValue);
+export function Tabs({ defaultValue, value, onValueChange, children, className = '' }) {
+  const [internalValue, setInternalValue] = useState(defaultValue || '');
+  const isControlled = value !== undefined;
+  const currentValue = isControlled ? value : internalValue;
 
   const handleValueChange = (newValue) => {
-    setValue(newValue);
+    if (!isControlled) setInternalValue(newValue);
     onValueChange?.(newValue);
   };
 
   return (
-    <TabsContext.Provider value={{ value, onValueChange: handleValueChange }}>
-      <div className={`w-full ${className}`}>
+    <TabsContext.Provider value={{ value: currentValue, onValueChange: handleValueChange }}>
+      <div className={`w-full ${className}`} data-active-tab={currentValue}>
         {children}
       </div>
     </TabsContext.Provider>
@@ -66,3 +68,5 @@ export function TabsContent({ value, children, className = '' }) {
     </div>
   );
 }
+
+export default Tabs;

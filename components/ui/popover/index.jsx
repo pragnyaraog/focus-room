@@ -24,7 +24,7 @@ export function Popover({ children }) {
 
   return (
     <PopoverContext.Provider value={{ open, setOpen }}>
-      <div className="relative inline-block text-left" ref={containerRef}>
+      <div className="relative inline-block" ref={containerRef}>
         {children}
       </div>
     </PopoverContext.Provider>
@@ -55,22 +55,24 @@ export function PopoverTrigger({ asChild, children, ...props }) {
 }
 
 export function PopoverContent({ children, className = '', align = 'center' }) {
-  const { open, setOpen } = useContext(PopoverContext);
+  const { open } = useContext(PopoverContext);
 
   if (!open) return null;
 
-  // Compute position class based on align
-  const alignmentClasses = 
-    align === 'left' ? 'left-0' :
-    align === 'right' ? 'right-0' :
+  // Support both naming conventions: 'left'/'start', 'right'/'end', 'center'
+  const alignmentClasses =
+    (align === 'left' || align === 'start') ? 'left-0' :
+    (align === 'right' || align === 'end') ? 'right-0' :
     'left-1/2 -translate-x-1/2';
 
   return (
     <div
-      className={`absolute bottom-full mb-2 ${alignmentClasses} w-64 rounded-xl bg-[#1D1D22] border border-[#2A2D33] p-4 shadow-xl z-50 animate-in fade-in slide-in-from-bottom-1 duration-150 ${className}`}
-      onClick={(e) => e.stopPropagation()} // Keep popover open on interaction
+      className={`absolute top-full mt-2 z-50 min-w-[200px] ${alignmentClasses} rounded-xl border border-white/10 bg-[#1D1D22] p-4 shadow-xl animate-in fade-in slide-in-from-bottom-1 duration-150 ${className}`}
+      onClick={(e) => e.stopPropagation()}
     >
       {children}
     </div>
   );
 }
+
+export default Popover;
