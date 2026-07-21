@@ -1,13 +1,27 @@
 import React from 'react';
-import { Users, Clock, Radio, Sparkles, Bookmark, MoreHorizontal, Calendar } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Users, Clock, Radio, Sparkles, Bookmark, MoreHorizontal, Calendar, Lock, Globe } from 'lucide-react';
 
-export default function RoomCard({ room }) {
+export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
+  const router = useRouter();
+
+  const handleJoinClick = () => {
+    if (room.isPrivate) {
+      // Private room — open code modal in parent
+      if (onJoinPrivate) onJoinPrivate(room);
+    } else {
+      // Public room — open room session in a new separate tab & full page
+      if (onJoinSuccess) onJoinSuccess(room);
+      window.open(`/study-rooms/${room.id}`, '_blank');
+    }
+  };
+
   return (
     <div className="bg-surface border border-[#2A2D33] rounded-xl p-5 hover:border-accent/50 transition-colors group relative flex flex-col">
       {/* Top Header */}
       <div className="flex items-start justify-between mb-4">
         <div>
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
             <span className={`text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-sm ${
               room.isLive ? 'bg-success/10 text-success' : 'bg-accent/10 text-accent'
             }`}>
@@ -15,6 +29,19 @@ export default function RoomCard({ room }) {
             </span>
             <span className="text-[10px] font-mono text-ink-muted border border-[#2A2D33] px-2 py-0.5 rounded-sm">
               {room.subject}
+            </span>
+            <span className="text-[10px] font-mono text-ink-muted border border-[#2A2D33] px-2 py-0.5 rounded-sm flex items-center gap-1">
+              {room.isPrivate ? (
+                <>
+                  <Lock className="w-2.5 h-2.5 text-accent" />
+                  Private
+                </>
+              ) : (
+                <>
+                  <Globe className="w-2.5 h-2.5 text-success" />
+                  Public
+                </>
+              )}
             </span>
           </div>
           <h3 className="font-heading font-semibold text-lg text-ink group-hover:text-accent transition-colors line-clamp-1">
@@ -48,11 +75,16 @@ export default function RoomCard({ room }) {
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 text-xs text-ink-muted font-mono">
             {room.isLive ? (
-              <><Clock className="w-3.5 h-3.5 text-accent" /> {room.timer}</>
+              <><Clock className="w-3.5 h-3.5 text-accent" /> {room.timer || '00:00:00'}</>
             ) : (
               <><Calendar className="w-3.5 h-3.5" /> {room.startTime}</>
             )}
           </div>
+          {room.createdLabel && (
+            <div className="text-[10px] text-ink-muted">
+              Created: {room.createdLabel}
+            </div>
+          )}
           <div className="flex items-center gap-1 text-[11px] text-[#8B5CF6] font-medium">
             <Sparkles className="w-3 h-3" /> {room.aiMatch}% Match
           </div>
@@ -72,8 +104,11 @@ export default function RoomCard({ room }) {
           <button className="p-2 text-ink-muted hover:text-ink hover:bg-white/[0.04] rounded-lg transition-colors">
             <Bookmark className="w-4 h-4" />
           </button>
-          <button className="px-4 py-2 bg-accent hover:bg-accent-hover text-white text-sm font-medium rounded-lg transition-colors shadow-lg shadow-accent/20">
-            {room.isLive ? 'Join Room' : 'RSVP'}
+          <button
+            onClick={handleJoinClick}
+            className="px-4 py-2 text-sm font-medium rounded-lg transition-colors shadow-lg shadow-accent/20 bg-accent hover:bg-accent-hover text-white"
+          >
+            {room.isPrivate ? 'Enter Code' : 'Join Room'}
           </button>
         </div>
       </div>

@@ -3,7 +3,7 @@
 import React, { useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Eye, EyeOff, Loader2, CheckCircle2 } from "lucide-react"
-import PasswordStrengthMeter from "@/components/auth/PasswordStrengthMeter"
+import PasswordStrengthMeter from "@/components/auth/password-strength-meter"
 import Link from "next/link"
 
 export default function ResetPasswordPage() {
