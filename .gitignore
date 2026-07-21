@@ -6,3 +6,5 @@ node_modules/
 *.tsbuildinfo
 logs/
 *.log
+.next/
+out/
