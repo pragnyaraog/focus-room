@@ -1,14 +1,25 @@
+"use client"
+
 import React from "react"
 import { Button } from "@/components/ui/button"
+import { createClient } from "@/lib/supabase/client"
 
 export default function OAuthButtons() {
+    const handleGoogleSignIn = async () => {
+        const supabase = createClient()
+        await supabase.auth.signInWithOAuth({
+            provider: "google",
+            options: { redirectTo: `${window.location.origin}/auth/callback` },
+        })
+    }
+
     return (
         <div className="flex flex-col sm:flex-row gap-3 w-full">
             {/* Google Button */}
             <button
                 type="button"
                 className="flex-1 flex items-center justify-center gap-2.5 h-10 px-4 rounded-lg border border-white/8 bg-surface text-white text-sm hover:bg-white/5 hover:border-white/15 transition-all select-none active:scale-[0.98]"
-                onClick={() => console.log("Mock OAuth: Google sign-in clicked")}
+                onClick={handleGoogleSignIn}
             >
                 <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
                     <path

@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import AvatarUploader from './AvatarUploader';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import { updateProfile, getProfile } from '@/lib/supabase/queries/profile';
 
 const BIO_LIMIT = 200;
 
@@ -17,23 +19,70 @@ const TIMEZONES = [
 
 const EXAM_GOALS = ['JEE', 'NEET', 'CAT', 'UPSC', 'AP', 'SAT', 'Other'];
 
+// Empty defaults — never show mock data for a real user
 const INITIAL = {
-  name: 'Aarav Mehta',
-  email: 'aarav@studyroom.ai',
-  bio: 'Engineering student from Hyderabad, focused on JEE Advanced. Love physics and collaborative study sessions.',
+  name: '',
+  email: '',
+  bio: '',
   timezone: 'Asia/Kolkata (IST, UTC+5:30)',
   examGoal: 'JEE',
+  avatar_url: '',
+  username: '',
+  study_interests: [],
 };
 
 function isDirty(current, initial) {
   return JSON.stringify(current) !== JSON.stringify(initial);
 }
 
-export default function ProfileSettingsSection({ showToast, simulateSaveError = false, isLoading = false }) {
-  const [form, setForm] = useState({ ...INITIAL });
-  const [saved, setSaved] = useState({ ...INITIAL });
+function buildFormState(profile, userEmail) {
+  return {
+    name: profile?.full_name || '',
+    email: userEmail || '',
+    bio: profile?.bio || '',
+    timezone: profile?.timezone || 'Asia/Kolkata (IST, UTC+5:30)',
+    examGoal: profile?.education_level || 'JEE',
+    avatar_url: profile?.avatar_url || '',
+    username: profile?.username || '',
+    study_interests: Array.isArray(profile?.study_interests) ? profile.study_interests : [],
+  };
+}
+
+
+export default function ProfileSettingsSection({
+  showToast,
+  simulateSaveError = false,
+  isLoading = false,
+  initialProfile = null,
+  userId = null,
+  userEmail = null,
+}) {
+  const [form, setForm] = useState(() => buildFormState(initialProfile, userEmail));
+  const [saved, setSaved] = useState(() => buildFormState(initialProfile, userEmail));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    if (initialProfile) {
+      const state = buildFormState(initialProfile, userEmail);
+      setForm(state);
+      setSaved(state);
+    } else {
+      const fetchProfileData = async () => {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user?.id) {
+          const { data } = await getProfile(supabase, user.id);
+          if (data) {
+            const state = buildFormState(data, user.email);
+            setForm(state);
+            setSaved(state);
+          }
+        }
+      };
+      fetchProfileData();
+    }
+  }, [initialProfile, userEmail]);
 
   const dirty = isDirty(form, saved);
 
@@ -42,13 +91,51 @@ export default function ProfileSettingsSection({ showToast, simulateSaveError = 
   const handleSave = async () => {
     setSaving(true);
     setSaveError('');
-    await new Promise(r => setTimeout(r, 600));
-    setSaving(false);
+
     if (simulateSaveError) {
+      await new Promise(r => setTimeout(r, 600));
+      setSaving(false);
       setSaveError("Couldn't save — try again.");
-      setForm({ ...saved }); // revert
+      setForm({ ...saved });
       return;
     }
+
+    const supabase = createClient();
+    let currentUserId = userId;
+    if (!currentUserId) {
+      const { data: { user } } = await supabase.auth.getUser();
+      currentUserId = user?.id;
+    }
+
+    if (!currentUserId) {
+      setSaving(false);
+      setSaveError('User session not found.');
+      return;
+    }
+
+    // Only update fields that exist in the profiles table:
+    // full_name, username, bio, study_interests, education_level, timezone
+    const updates = {
+      full_name: form.name,
+      bio: form.bio,
+      timezone: form.timezone,
+      education_level: form.examGoal,
+      study_interests: Array.isArray(form.study_interests) ? form.study_interests : [],
+    };
+
+    if (form.username) {
+      updates.username = form.username;
+    }
+
+    const { error } = await updateProfile(supabase, currentUserId, updates);
+
+    setSaving(false);
+
+    if (error) {
+      setSaveError(error.message || "Couldn't save — try again.");
+      return;
+    }
+
     setSaved({ ...form });
     showToast?.('Profile updated', 'success');
   };
@@ -80,8 +167,14 @@ export default function ProfileSettingsSection({ showToast, simulateSaveError = 
 
       {/* Avatar */}
       <AvatarUploader
+        currentAvatar={form.avatar_url || undefined}
         name={form.name}
-        onSave={() => {}}
+        userId={userId}
+        onSave={(newAvatarUrl) => {
+          setForm(f => ({ ...f, avatar_url: newAvatarUrl }));
+          setSaved(s => ({ ...s, avatar_url: newAvatarUrl }));
+          showToast?.('Avatar updated', 'success');
+        }}
       />
 
       <div className="mt-6 space-y-5">
@@ -190,3 +283,4 @@ export default function ProfileSettingsSection({ showToast, simulateSaveError = 
     </section>
   );
 }
+

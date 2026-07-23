@@ -14,7 +14,7 @@ const navItems = [
   { id: 'notifications', label: 'Notifications', icon: Bell },
 ];
 
-export default function SettingsShell({ isLoading = false }) {
+export default function SettingsShell({ isLoading = false, initialProfile = null, userId = null, userEmail = null }) {
   const [activeSection, setActiveSection] = useState('profile');
   const [isFading, setIsFading] = useState(false);
   const [toast, setToast] = useState({ open: false, message: '' });
@@ -78,7 +78,13 @@ export default function SettingsShell({ isLoading = false }) {
             className={`transition-opacity duration-100 ease-in-out ${isFading ? 'opacity-0' : 'opacity-100'}`}
           >
             <div className={activeSection === 'profile' ? 'block' : 'hidden'}>
-              <ProfileSettingsSection showToast={showToast} isLoading={isLoading} />
+              <ProfileSettingsSection
+                showToast={showToast}
+                isLoading={isLoading}
+                initialProfile={initialProfile}
+                userId={userId}
+                userEmail={userEmail}
+              />
             </div>
             <div className={activeSection === 'security' ? 'block' : 'hidden'}>
               <SecuritySettingsSection showToast={showToast} isLoading={isLoading} />

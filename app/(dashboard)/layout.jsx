@@ -1,20 +1,13 @@
-'use client';
-
 import React from 'react';
-import { usePathname } from 'next/navigation';
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
 import MainLayout from '../../components/layout/MainLayout';
 
-export default function DashboardLayout({ children }) {
-  const pathname = usePathname();
-
-  // If inside an active study room (e.g., /study-rooms/room-1), render full screen without dashboard wrappers
-  const isFullPageRoom =
-    pathname?.startsWith('/study-rooms/') &&
-    pathname !== '/study-rooms' &&
-    pathname !== '/study-rooms/new';
-
-  if (isFullPageRoom) {
-    return <>{children}</>;
+export default async function DashboardLayout({ children }) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    redirect("/login");
   }
 
   return (
@@ -23,3 +16,4 @@ export default function DashboardLayout({ children }) {
     </MainLayout>
   );
 }
+

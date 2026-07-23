@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Eye, EyeOff, Loader2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
+import { createClient } from "@/lib/supabase/client"
 
 export default function LoginForm() {
     const router = useRouter()
@@ -16,6 +17,7 @@ export default function LoginForm() {
 
     const [emailError, setEmailError] = useState("")
     const [passwordError, setPasswordError] = useState("")
+    const [submitError, setSubmitError] = useState("")
     const [emailTouched, setEmailTouched] = useState(false)
     const [passwordTouched, setPasswordTouched] = useState(false)
 
@@ -42,7 +44,7 @@ export default function LoginForm() {
         setPasswordError(validatePassword(password))
     }
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault()
 
         setEmailTouched(true)
@@ -57,11 +59,27 @@ export default function LoginForm() {
         if (eErr || pErr) return
 
         setIsLoading(true)
+        setSubmitError("")
 
-        setTimeout(() => {
+        const supabase = createClient()
+        const { error } = await supabase.auth.signInWithPassword({ email, password })
+
+        if (error) {
             setIsLoading(false)
-            router.push("/dashboard")
-        }, 800)
+            setSubmitError("Invalid email or password")
+            return
+        }
+
+        router.push("/dashboard")
+        router.refresh()
+    }
+
+    const handleGoogleSignIn = async () => {
+        const supabase = createClient()
+        await supabase.auth.signInWithOAuth({
+            provider: "google",
+            options: { redirectTo: `${window.location.origin}/auth/callback` },
+        })
     }
 
     return (
@@ -80,7 +98,7 @@ export default function LoginForm() {
             {/* Google OAuth Button */}
             <button
                 type="button"
-                onClick={() => console.log("Mock OAuth: Google sign-in clicked")}
+                onClick={handleGoogleSignIn}
                 className="w-full flex items-center justify-center gap-3 h-11 px-4 rounded-xl border border-white/8 bg-[#0D0D0D] text-sm text-white hover:bg-white/5 hover:border-white/15 transition-all duration-200 select-none active:scale-[0.98] mb-5"
             >
                 <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
@@ -161,6 +179,10 @@ export default function LoginForm() {
                         <span className="text-[11px] text-red-400">{passwordError}</span>
                     )}
                 </div>
+
+                {submitError && (
+                    <span className="text-[11px] text-red-400">{submitError}</span>
+                )}
 
                 {/* Submit Button */}
                 <button

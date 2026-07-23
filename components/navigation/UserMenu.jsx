@@ -2,6 +2,7 @@
 
 import React from "react"
 import { useRouter } from "next/navigation"
+import { createClient } from "@/lib/supabase/client"
 import {
     DropdownMenu,
     DropdownMenuTrigger,
@@ -14,9 +15,11 @@ import { User, Settings, LogOut } from "lucide-react"
 export default function UserMenu() {
     const router = useRouter()
 
-    const handleLogout = () => {
-        console.log("Mock Log Out - Redirecting to login page")
+    const handleLogout = async () => {
+        const supabase = createClient()
+        await supabase.auth.signOut()
         router.push("/login")
+        router.refresh()
     }
 
     return (

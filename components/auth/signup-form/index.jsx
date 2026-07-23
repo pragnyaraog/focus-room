@@ -6,6 +6,7 @@ import { Eye, EyeOff, Loader2, Mail } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import PasswordStrengthMeter from "@/components/auth/password-strength-meter"
 import Link from "next/link"
+import { createClient } from "@/lib/supabase/client"
 
 export default function SignupForm() {
     const router = useRouter()
@@ -22,6 +23,7 @@ export default function SignupForm() {
     const [nameError, setNameError] = useState("")
     const [emailError, setEmailError] = useState("")
     const [passwordError, setPasswordError] = useState("")
+    const [submitError, setSubmitError] = useState("")
 
     const [nameTouched, setNameTouched] = useState(false)
     const [emailTouched, setEmailTouched] = useState(false)
@@ -69,16 +71,41 @@ export default function SignupForm() {
         !emailError &&
         !passwordError
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault()
         if (!isFormValid) return
 
         setIsLoading(true)
+        setSubmitError("")
 
-        setTimeout(() => {
-            setIsLoading(false)
+        const supabase = createClient()
+        const { data, error } = await supabase.auth.signUp({
+            email,
+            password,
+            options: {
+                data: { full_name: name },
+                emailRedirectTo: `${window.location.origin}/auth/callback`,
+            },
+        })
+
+        setIsLoading(false)
+
+        if (error) {
+            setSubmitError(error.message)
+            return
+        }
+
+        if (data?.user?.identities?.length === 0 || data?.user) {
             setIsSuccess(true)
-        }, 800)
+        }
+    }
+
+    const handleGoogleSignIn = async () => {
+        const supabase = createClient()
+        await supabase.auth.signInWithOAuth({
+            provider: "google",
+            options: { redirectTo: `${window.location.origin}/auth/callback` },
+        })
     }
 
     if (isSuccess) {
@@ -117,7 +144,7 @@ export default function SignupForm() {
             {/* Google OAuth Button */}
             <button
                 type="button"
-                onClick={() => console.log("Mock OAuth: Google sign-in clicked")}
+                onClick={handleGoogleSignIn}
                 className="w-full flex items-center justify-center gap-3 h-11 px-4 rounded-xl border border-white/8 bg-[#0D0D0D] text-sm text-white hover:bg-white/5 hover:border-white/15 transition-all duration-200 select-none active:scale-[0.98] mb-5"
             >
                 <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
@@ -236,6 +263,10 @@ export default function SignupForm() {
                         </Link>
                     </label>
                 </div>
+
+                {submitError && (
+                    <span className="text-[11px] text-red-400 mt-1">{submitError}</span>
+                )}
 
                 {/* Submit Button */}
                 <button
