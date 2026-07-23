@@ -9,6 +9,8 @@ import {
   Square, Circle, Minus, ArrowRight, Type, StickyNote, ZoomIn, ZoomOut,
   Download, MousePointer2, Highlighter, PenLine
 } from 'lucide-react';
+import useProfileTimezone from '@/hooks/use-profile-timezone';
+import { currentTimeHHMM } from '@/lib/timezone';
 
 // ── Design Token Palette (Exact Match to Reference Screenshot) ─────────────────
 const C = {
@@ -582,7 +584,30 @@ function WhiteboardView() {
 // ── Main Study Room Component (100% Pure Frontend Implementation) ──
 export default function StudyRoomPage() {
   const router = useRouter();
+  const params = useParams();
+  const roomId = params?.roomId || '';
   const containerRef = useRef(null);
+  const ianaTz = useProfileTimezone();
+
+  // ── Room Data (loaded from localStorage) ──
+  const [roomData, setRoomData] = useState(null);
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem('custom_study_rooms');
+      if (stored) {
+        const rooms = JSON.parse(stored);
+        const found = rooms.find((r) => r.id === roomId);
+        if (found) setRoomData(found);
+      }
+    } catch {}
+  }, [roomId]);
+
+  const roomName = roomData?.name || 'Study Room';
+  const roomCode = roomData?.roomCode || roomId.toUpperCase().slice(0, 8);
+  const inviteUrl = typeof window !== 'undefined' ? `${window.location.origin}/study-rooms/${roomId}` : '';
+
+  // ── Invite Modal State ──
+  const [showInviteModal, setShowInviteModal] = useState(false);
 
   // ── Fullscreen State ──
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -657,6 +682,10 @@ export default function StudyRoomPage() {
   const screenStreamRef = useRef(null);  // screen share stream
   const selfVideoRef = useRef(null);     // <video> element for 'You' tile
   const speakerVideoRef = useRef(null);  // <video> element for main speaker (screen share)
+
+  // Scroll refs for chat panels
+  const chatEndRef = useRef(null);
+  const aiEndRef = useRef(null);
 
   // Attach stream to video elements
   const attachStream = (ref, stream) => {
@@ -771,12 +800,21 @@ export default function StudyRoomPage() {
       sender: 'Priya',
       isSelf: false,
       text: 'Can we go over the mechanism again?',
+      time: '41:02',
     },
     {
       id: 'm2',
       sender: 'You',
       isSelf: true,
       text: 'Yep, on the board now 👍',
+      time: '41:05',
+    },
+    {
+      id: 'm3',
+      sender: 'Rohan',
+      isSelf: false,
+      text: 'What about SN1 vs SN2 selectivity?',
+      time: '41:09',
     },
   ]);
 
@@ -784,19 +822,43 @@ export default function StudyRoomPage() {
     { id: 'r1', text: 'Rohan reacted 👍 to a message' },
   ]);
 
-  // ── Simulated AI Convo ──
+  // ── AI Convo ──
   const [aiInput, setAiInput] = useState('');
+  const [isAiTyping, setIsAiTyping] = useState(false);
   const [aiMessages, setAiMessages] = useState([
+    {
+      id: 'ai-0',
+      sender: 'AI Tutor',
+      text: '👋 Hi! I am your AI Study Partner. Ask me anything about your current topic and I will explain it clearly with examples.',
+    },
     {
       id: 'ai-1',
       sender: 'AI Tutor',
-      text: 'SN2 reaction is a bimolecular nucleophilic substitution proceeding with inversion of configuration (Walden Inversion).',
+      text: 'SN2 reaction is a bimolecular nucleophilic substitution proceeding with inversion of configuration (Walden Inversion). It prefers primary substrates and strong nucleophiles.',
     },
   ]);
+
+  const AI_SUGGESTIONS = [
+    'Explain SN1 vs SN2',
+    'What is Markovnikov\'s rule?',
+    'How does E1 elimination work?',
+    'Give me a practice problem',
+  ];
+
+  // Auto scroll chat to bottom
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
+
+  // Auto scroll AI to bottom
+  useEffect(() => {
+    aiEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [aiMessages, isAiTyping]);
 
   // ── Handlers ──
   const handleSendChat = () => {
     if (!chatInput.trim()) return;
+    const timeStr = currentTimeHHMM(ianaTz);
     setChatMessages((prev) => [
       ...prev,
       {
@@ -804,37 +866,53 @@ export default function StudyRoomPage() {
         sender: 'You',
         isSelf: true,
         text: chatInput.trim(),
+        time: timeStr,
       },
     ]);
     setChatInput('');
   };
 
-  const handleSendAI = () => {
-    if (!aiInput.trim()) return;
-    const userQuery = aiInput.trim();
+  const AI_RESPONSES = [
+    'Great question! In SN2 reactions, the nucleophile attacks the electrophilic carbon from the backside simultaneously as the leaving group departs. This gives a single concerted step with Walden inversion of configuration.',
+    'Markovnikov\'s rule states that when HX adds to an alkene, the hydrogen attaches to the carbon with more hydrogens (the less substituted one), placing X on the more substituted carbon — stabilized by the more stable carbocation intermediate.',
+    'E2 elimination is a concerted anti-periplanar mechanism. It requires a strong base, and the H and leaving group must be anti to each other (180°). Zaitsev\'s rule predicts the more substituted alkene as the major product.',
+    'Here is a practice problem: Starting with (R)-2-bromobutane and NaOH in water, predict the major product and mechanism. Consider the substrate class and nucleophile/base strength to decide between SN1, SN2, E1, or E2.',
+    'The rate-determining step in SN1 is the formation of the carbocation intermediate. Tertiary > secondary > primary carbocations due to hyperconjugation and inductive stabilization. Polar protic solvents stabilize ionic intermediates.',
+  ];
+
+  const handleSendAI = (query) => {
+    const text = query || aiInput.trim();
+    if (!text) return;
     setAiInput('');
 
     setAiMessages((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, sender: 'You', text: userQuery },
+      { id: `u-${Date.now()}`, sender: 'You', text },
     ]);
 
+    setIsAiTyping(true);
     setTimeout(() => {
+      const response = AI_RESPONSES[Math.floor(Math.random() * AI_RESPONSES.length)];
       setAiMessages((prev) => [
         ...prev,
         {
           id: `ai-${Date.now()}`,
           sender: 'AI Tutor',
-          text: `Regarding "${userQuery}": Electrophiles with strong steric hindrance react via SN1 rather than SN2.`,
+          text: response,
         },
       ]);
-    }, 800);
+      setIsAiTyping(false);
+    }, 1400 + Math.random() * 800);
   };
 
   const handleCopyInvite = () => {
-    navigator.clipboard?.writeText('ORGANIC-CHEM-CH4');
+    setShowInviteModal(true);
+  };
+
+  const handleCopyLink = (text) => {
+    navigator.clipboard?.writeText(text);
     setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+    setTimeout(() => setIsCopied(false), 2500);
   };
 
   const handleLeave = () => {
@@ -846,6 +924,16 @@ export default function StudyRoomPage() {
   };
 
   return (
+    <>
+    <style>{`
+      @keyframes bounce {
+        0%, 80%, 100% { transform: translateY(0); opacity: 0.6; }
+        40%            { transform: translateY(-5px); opacity: 1; }
+      }
+      ::-webkit-scrollbar { width: 4px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: #2A3250; border-radius: 4px; }
+    `}</style>
     <div style={{
       height: '100vh',
       width: '100vw',
@@ -880,7 +968,7 @@ export default function StudyRoomPage() {
             margin: 0,
             letterSpacing: '-0.01em',
           }}>
-            Organic chemistry — chapter 4
+            {roomName}
           </h1>
 
           {/* Live Badge */}
@@ -963,11 +1051,11 @@ export default function StudyRoomPage() {
             style={{
               padding: '7px 18px',
               borderRadius: 8,
-              background: '#181F32',
-              border: `1px solid rgba(255, 255, 255, 0.1)`,
-              color: C.textPrimary,
+              background: C.accentMuted,
+              border: `1px solid ${C.accent}`,
+              color: C.accent,
               fontSize: 13,
-              fontWeight: 500,
+              fontWeight: 600,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -975,9 +1063,101 @@ export default function StudyRoomPage() {
               transition: 'all 150ms',
             }}
           >
-            {isCopied ? <Check size={14} style={{ color: C.success }} /> : null}
-            {isCopied ? 'Copied!' : 'Invite'}
+            <Plus size={14} />
+            Invite
           </button>
+
+          {/* ── INVITE MODAL ── */}
+          {showInviteModal && (
+            <div
+              onClick={() => setShowInviteModal(false)}
+              style={{
+                position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)',
+                zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: '#151B2C', border: `1px solid ${C.border}`,
+                  borderRadius: 16, padding: 28, width: 440, maxWidth: '90vw',
+                  boxShadow: '0 24px 60px rgba(0,0,0,0.6)', display: 'flex',
+                  flexDirection: 'column', gap: 20,
+                }}
+              >
+                {/* Modal Header */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: C.textPrimary }}>Invite to Room</h2>
+                    <p style={{ margin: '4px 0 0', fontSize: 12, color: C.textMuted }}>Share the link or room code below</p>
+                  </div>
+                  <button
+                    onClick={() => setShowInviteModal(false)}
+                    style={{ background: 'transparent', border: 'none', color: C.textMuted, cursor: 'pointer', padding: 4 }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                {/* Invite Link */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Invite Link</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      readOnly
+                      value={inviteUrl}
+                      style={{
+                        flex: 1, background: '#0B0E17', border: `1px solid ${C.border}`,
+                        borderRadius: 8, padding: '9px 12px', fontSize: 12, color: C.textSecondary,
+                        fontFamily: 'monospace', outline: 'none', overflow: 'hidden', textOverflow: 'ellipsis',
+                      }}
+                    />
+                    <button
+                      onClick={() => handleCopyLink(inviteUrl)}
+                      style={{
+                        padding: '9px 16px', background: isCopied ? C.success : C.accent,
+                        border: 'none', borderRadius: 8, color: '#fff', fontSize: 12,
+                        fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5,
+                        whiteSpace: 'nowrap', transition: 'background 200ms',
+                      }}
+                    >
+                      {isCopied ? <Check size={13} /> : null}
+                      {isCopied ? 'Copied!' : 'Copy Link'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Room Code */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Room Code</label>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{
+                      flex: 1, background: '#0B0E17', border: `1px solid ${C.border}`,
+                      borderRadius: 8, padding: '9px 12px', fontSize: 18, fontWeight: 700,
+                      fontFamily: 'monospace', color: C.accent, letterSpacing: '0.18em', textAlign: 'center',
+                    }}>
+                      {roomCode}
+                    </div>
+                    <button
+                      onClick={() => handleCopyLink(roomCode)}
+                      style={{
+                        padding: '9px 14px', background: '#1C2336', border: `1px solid ${C.border}`,
+                        borderRadius: 8, color: C.textSecondary, fontSize: 12,
+                        fontWeight: 500, cursor: 'pointer', transition: 'all 150ms',
+                      }}
+                    >
+                      Copy Code
+                    </button>
+                  </div>
+                </div>
+
+                {/* Tip */}
+                <p style={{ margin: 0, fontSize: 12, color: C.textDim, textAlign: 'center' }}>
+                  Share either the link or the code — others can join from the Study Rooms page
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Leave Button */}
           <button
@@ -1414,175 +1594,355 @@ export default function StudyRoomPage() {
               {/* ── 1. CHAT TAB ── */}
               {activeTab === 'Chat' && (
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                  
+
                   {/* Messages Feed */}
                   <div style={{
                     flex: 1,
                     overflowY: 'auto',
-                    padding: '20px 18px',
+                    padding: '16px 14px',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 16,
+                    gap: 12,
+                    scrollbarWidth: 'thin',
+                    scrollbarColor: '#2A3250 transparent',
                   }}>
-                    {chatMessages.map((msg) => (
-                      <div
-                        key={msg.id}
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: msg.isSelf ? 'flex-end' : 'flex-start',
-                          gap: 4,
-                        }}
-                      >
-                        {!msg.isSelf && (
-                          <span style={{ fontSize: 12, color: C.textMuted, fontWeight: 500 }}>
-                            {msg.sender}
-                          </span>
-                        )}
-                        <div style={{
-                          background: msg.isSelf ? '#3F4484' : '#1C2436',
-                          color: C.textPrimary,
-                          padding: '10px 16px',
-                          borderRadius: msg.isSelf ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                          fontSize: 14,
-                          maxWidth: '85%',
-                          lineHeight: 1.45,
-                          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-                        }}>
-                          {msg.text}
-                        </div>
-                      </div>
-                    ))}
+                    {chatMessages.map((msg, idx) => {
+                      const isFirstFromSender = idx === 0 || chatMessages[idx - 1].sender !== msg.sender;
+                      return (
+                        <div
+                          key={msg.id}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: msg.isSelf ? 'flex-end' : 'flex-start',
+                            gap: 3,
+                            marginTop: isFirstFromSender && idx > 0 ? 6 : 0,
+                          }}
+                        >
+                          {/* Sender name (only for first bubble in a group) */}
+                          {!msg.isSelf && isFirstFromSender && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginLeft: 2 }}>
+                              <div style={{
+                                width: 22, height: 22, borderRadius: '50%',
+                                background: `hsl(${msg.sender.charCodeAt(0) * 37 % 360}, 55%, 40%)`,
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                fontSize: 10, fontWeight: 700, color: '#fff', flexShrink: 0,
+                              }}>
+                                {msg.sender[0]}
+                              </div>
+                              <span style={{ fontSize: 12, color: C.textMuted, fontWeight: 600 }}>
+                                {msg.sender}
+                              </span>
+                            </div>
+                          )}
 
-                    {/* Reaction Pill Notification */}
+                          {/* Bubble */}
+                          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, flexDirection: msg.isSelf ? 'row-reverse' : 'row' }}>
+                            <div style={{
+                              background: msg.isSelf
+                                ? 'linear-gradient(135deg, #4F52B8, #6366F1)'
+                                : '#1C2436',
+                              color: C.textPrimary,
+                              padding: '9px 14px',
+                              borderRadius: msg.isSelf ? '18px 4px 18px 18px' : '4px 18px 18px 18px',
+                              fontSize: 13.5,
+                              maxWidth: '82%',
+                              lineHeight: 1.5,
+                              boxShadow: msg.isSelf
+                                ? '0 2px 12px rgba(99,102,241,0.3)'
+                                : '0 2px 8px rgba(0,0,0,0.15)',
+                              wordBreak: 'break-word',
+                            }}>
+                              {msg.text}
+                            </div>
+                          </div>
+
+                          {/* Timestamp */}
+                          {msg.time && (
+                            <span style={{ fontSize: 10.5, color: C.textDim, marginTop: 1, marginLeft: msg.isSelf ? 0 : 4 }}>
+                              {msg.time}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* Reaction Pills */}
                     {reactions.map((react) => (
                       <div
                         key={react.id}
                         style={{
                           alignSelf: 'center',
-                          margin: '6px 0',
-                          background: '#161C2C',
-                          border: '1px solid rgba(255, 255, 255, 0.06)',
+                          background: 'rgba(99,102,241,0.08)',
+                          border: '1px solid rgba(99,102,241,0.18)',
                           borderRadius: 20,
-                          padding: '6px 14px',
-                          fontSize: 12,
+                          padding: '4px 12px',
+                          fontSize: 11.5,
                           color: C.textMuted,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
                         }}
                       >
-                        <span>{react.text}</span>
+                        {react.text}
                       </div>
+                    ))}
+
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  {/* Quick Emoji Reactions */}
+                  <div style={{
+                    display: 'flex', gap: 6, padding: '6px 14px',
+                    borderTop: `1px solid ${C.border}`,
+                  }}>
+                    {['👍', '🔥', '💡', '👏', '❓'].map((emoji) => (
+                      <button
+                        key={emoji}
+                        onClick={() => {
+                          setReactions((prev) => [
+                            ...prev,
+                            { id: `r-${Date.now()}`, text: `You reacted ${emoji}` },
+                          ]);
+                        }}
+                        style={{
+                          background: 'rgba(255,255,255,0.04)', border: `1px solid ${C.border}`,
+                          borderRadius: 8, padding: '4px 8px', fontSize: 15, cursor: 'pointer',
+                          transition: 'all 120ms',
+                        }}
+                      >
+                        {emoji}
+                      </button>
                     ))}
                   </div>
 
                   {/* Chat Input Bar */}
                   <div style={{
-                    padding: '12px 16px',
+                    padding: '10px 12px',
                     borderTop: `1px solid ${C.border}`,
                     background: C.sidebarBg,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 10,
+                    gap: 8,
                   }}>
-                    {/* Attachment / Plus Button */}
-                    <button style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: C.textMuted,
-                      cursor: 'pointer',
-                      padding: 4,
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}>
-                      <Plus size={20} />
-                    </button>
-
                     {/* Input Field */}
                     <input
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
-                      placeholder="Message..."
+                      placeholder="Message the room..."
                       style={{
                         flex: 1,
                         background: '#1A2133',
-                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        border: `1px solid ${C.border}`,
                         borderRadius: 20,
-                        padding: '10px 16px',
+                        padding: '9px 16px',
                         fontSize: 13,
                         color: C.textPrimary,
                         outline: 'none',
+                        transition: 'border-color 150ms',
                       }}
+                      onFocus={(e) => e.target.style.borderColor = C.accent}
+                      onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.08)'}
                     />
 
                     {/* Send Button */}
                     <button
                       onClick={handleSendChat}
+                      disabled={!chatInput.trim()}
                       style={{
-                        width: 38,
-                        height: 38,
-                        borderRadius: 10,
-                        background: C.accent,
-                        border: 'none',
-                        color: '#FFFFFF',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        boxShadow: '0 2px 10px rgba(99, 102, 241, 0.4)',
-                        transition: 'background 150ms',
+                        width: 38, height: 38,
+                        borderRadius: '50%',
+                        background: chatInput.trim() ? C.accent : '#1C2336',
+                        border: 'none', color: '#FFFFFF',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        cursor: chatInput.trim() ? 'pointer' : 'default',
+                        boxShadow: chatInput.trim() ? '0 2px 10px rgba(99,102,241,0.4)' : 'none',
+                        transition: 'all 200ms',
+                        flexShrink: 0,
                       }}
                     >
-                      <Send size={15} style={{ transform: 'translateX(1px)' }} />
+                      <Send size={14} style={{ transform: 'translateX(1px)' }} />
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* ── 2. AI TAB ── */}
+              {/* ── 2. AI STUDY PARTNER TAB ── */}
               {activeTab === 'AI' && (
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                  <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 10, borderBottom: `1px solid ${C.border}` }}>
-                      <BrainCircuit size={18} style={{ color: C.accent }} />
-                      <span style={{ fontSize: 13, fontWeight: 600, color: C.textPrimary }}>
-                        AI Study Partner
-                      </span>
-                    </div>
 
+                  {/* AI Header */}
+                  <div style={{
+                    padding: '12px 16px',
+                    borderBottom: `1px solid ${C.border}`,
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(99,102,241,0.02))',
+                  }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: '50%',
+                      background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      boxShadow: '0 0 16px rgba(99,102,241,0.4)',
+                      flexShrink: 0,
+                    }}>
+                      <BrainCircuit size={18} color="#fff" />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: C.textPrimary }}>AI Study Partner</div>
+                      <div style={{ fontSize: 11, color: C.success, display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: C.success, display: 'inline-block' }} />
+                        Online — Powered by RAG
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Messages */}
+                  <div style={{
+                    flex: 1, overflowY: 'auto',
+                    padding: '14px 14px',
+                    display: 'flex', flexDirection: 'column', gap: 14,
+                    scrollbarWidth: 'thin', scrollbarColor: '#2A3250 transparent',
+                  }}>
                     {aiMessages.map((msg) => (
-                      <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <span style={{ fontSize: 11, color: C.textMuted }}>{msg.sender}</span>
+                      <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        {/* Sender header */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          {msg.sender === 'AI Tutor' ? (
+                            <div style={{
+                              width: 22, height: 22, borderRadius: '50%',
+                              background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                            }}>
+                              <Sparkles size={11} color="#fff" />
+                            </div>
+                          ) : (
+                            <div style={{
+                              width: 22, height: 22, borderRadius: '50%',
+                              background: '#3F4484',
+                              display: 'flex', alignItems: 'center', justifyContent: 'center',
+                              fontSize: 10, fontWeight: 700, color: '#fff', flexShrink: 0,
+                            }}>
+                              Y
+                            </div>
+                          )}
+                          <span style={{
+                            fontSize: 11.5, fontWeight: 600,
+                            color: msg.sender === 'AI Tutor' ? C.accent : C.textMuted,
+                          }}>
+                            {msg.sender}
+                          </span>
+                        </div>
+
+                        {/* Bubble */}
                         <div style={{
+                          marginLeft: 29,
                           fontSize: 13,
-                          color: C.textSecondary,
-                          lineHeight: 1.5,
-                          background: msg.sender === 'You' ? '#1E2638' : 'rgba(99, 102, 241, 0.08)',
+                          color: msg.sender === 'You' ? C.textSecondary : C.textPrimary,
+                          lineHeight: 1.6,
+                          background: msg.sender === 'You'
+                            ? 'rgba(63,68,132,0.5)'
+                            : 'linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.06))',
                           borderLeft: msg.sender === 'AI Tutor' ? `3px solid ${C.accent}` : 'none',
                           padding: '10px 14px',
-                          borderRadius: msg.sender === 'You' ? 12 : 8,
+                          borderRadius: msg.sender === 'You' ? '4px 14px 14px 14px' : '4px 14px 14px 14px',
+                          border: msg.sender === 'AI Tutor' ? `1px solid rgba(99,102,241,0.2)` : '1px solid rgba(255,255,255,0.04)',
+                          borderLeftColor: msg.sender === 'AI Tutor' ? C.accent : 'transparent',
+                          wordBreak: 'break-word',
                         }}>
                           {msg.text}
                         </div>
                       </div>
                     ))}
+
+                    {/* Typing Indicator */}
+                    {isAiTyping && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                        <div style={{
+                          width: 22, height: 22, borderRadius: '50%',
+                          background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                        }}>
+                          <Sparkles size={11} color="#fff" />
+                        </div>
+                        <div style={{
+                          marginLeft: 0, background: 'rgba(99,102,241,0.1)',
+                          border: `1px solid rgba(99,102,241,0.2)`,
+                          borderRadius: 14, padding: '8px 14px',
+                          display: 'flex', alignItems: 'center', gap: 4,
+                        }}>
+                          {[0, 1, 2].map((i) => (
+                            <span key={i} style={{
+                              width: 6, height: 6, borderRadius: '50%', background: C.accent,
+                              display: 'inline-block',
+                              animation: `bounce 1.2s ${i * 0.2}s infinite`,
+                            }} />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div ref={aiEndRef} />
                   </div>
 
-                  <div style={{ padding: 12, borderTop: `1px solid ${C.border}`, display: 'flex', gap: 8 }}>
+                  {/* Suggestion Chips */}
+                  {aiMessages.length <= 2 && (
+                    <div style={{
+                      padding: '8px 12px',
+                      borderTop: `1px solid ${C.border}`,
+                      display: 'flex', flexWrap: 'wrap', gap: 6,
+                    }}>
+                      {AI_SUGGESTIONS.map((s) => (
+                        <button
+                          key={s}
+                          onClick={() => handleSendAI(s)}
+                          style={{
+                            background: C.accentMuted, border: `1px solid rgba(99,102,241,0.3)`,
+                            borderRadius: 14, padding: '5px 11px', fontSize: 11.5,
+                            color: C.accent, cursor: 'pointer', fontWeight: 500,
+                            transition: 'all 150ms',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Input */}
+                  <div style={{
+                    padding: '10px 12px',
+                    borderTop: `1px solid ${C.border}`,
+                    display: 'flex', gap: 8, alignItems: 'center',
+                  }}>
                     <input
                       value={aiInput}
                       onChange={(e) => setAiInput(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleSendAI()}
-                      placeholder="Ask AI about Organic Chemistry..."
+                      placeholder="Ask AI anything about this topic..."
                       style={{
-                        flex: 1, background: '#1A2133', border: '1px solid rgba(255, 255, 255, 0.08)',
-                        borderRadius: 20, padding: '9px 14px', fontSize: 13, color: C.textPrimary, outline: 'none'
+                        flex: 1, background: '#1A2133',
+                        border: `1px solid rgba(99,102,241,0.25)`,
+                        borderRadius: 20, padding: '9px 16px', fontSize: 13,
+                        color: C.textPrimary, outline: 'none', transition: 'border-color 150ms',
                       }}
+                      onFocus={(e) => e.target.style.borderColor = C.accent}
+                      onBlur={(e) => e.target.style.borderColor = 'rgba(99,102,241,0.25)'}
                     />
-                    <button onClick={handleSendAI} style={{ background: C.accent, color: 'white', border: 'none', borderRadius: 10, padding: '0 14px', cursor: 'pointer' }}>
-                      <Send size={14} />
+                    <button
+                      onClick={() => handleSendAI()}
+                      disabled={isAiTyping || !aiInput.trim()}
+                      style={{
+                        width: 38, height: 38, borderRadius: '50%',
+                        background: isAiTyping || !aiInput.trim()
+                          ? '#1C2336'
+                          : 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                        border: 'none', color: '#fff', display: 'flex',
+                        alignItems: 'center', justifyContent: 'center',
+                        cursor: isAiTyping || !aiInput.trim() ? 'default' : 'pointer',
+                        boxShadow: (!isAiTyping && aiInput.trim()) ? '0 2px 10px rgba(99,102,241,0.4)' : 'none',
+                        transition: 'all 200ms', flexShrink: 0,
+                      }}
+                    >
+                      <Send size={14} style={{ transform: 'translateX(1px)' }} />
                     </button>
                   </div>
                 </div>
@@ -1745,5 +2105,6 @@ export default function StudyRoomPage() {
       </footer>
 
     </div>
+    </>
   );
 }

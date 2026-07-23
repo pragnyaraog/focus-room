@@ -16,7 +16,9 @@ export default function RecentlyJoinedRooms() {
         {recentRooms.map((room) => (
           <a
             key={room.id}
-            href="/study-rooms"
+            href={`/study-rooms/${room.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
             className="surface-card group p-4 flex flex-col gap-3"
           >
             <div className="flex items-start justify-between gap-2">

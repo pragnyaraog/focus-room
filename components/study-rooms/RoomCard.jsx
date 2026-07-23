@@ -5,12 +5,13 @@ import { Users, Clock, Radio, Sparkles, Bookmark, MoreHorizontal, Calendar, Lock
 export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
   const router = useRouter();
 
-  const handleJoinClick = () => {
+  const handleJoinClick = (e) => {
+    e.stopPropagation();
     if (room.isPrivate) {
       // Private room — open code modal in parent
       if (onJoinPrivate) onJoinPrivate(room);
     } else {
-      // Public room — open room session in a new separate tab & full page
+      // Public room — open room session in a new page/tab
       if (onJoinSuccess) onJoinSuccess(room);
       window.open(`/study-rooms/${room.id}`, '_blank');
     }

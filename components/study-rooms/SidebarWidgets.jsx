@@ -1,8 +1,11 @@
 import React, { useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { aiRecommended, recentlyJoined } from './data/study-rooms-data';
 import { Sparkles, History, ArrowRight } from 'lucide-react';
 
 export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJoinedRooms = [] }) {
+  const router = useRouter();
+
   // Compute dynamic AI recommendations based on search queries
   const dynamicRecommendations = useMemo(() => {
     if (!searchQuery.trim()) {
@@ -37,7 +40,7 @@ export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJ
       const matchingRooms = rooms
         .filter((r) => r.subject.toLowerCase() === targetSubject)
         .map((r) => ({
-          id: `rec-dyn-${r.id}`,
+          id: r.id,
           name: r.name,
           subject: r.subject,
           aiMatch: Math.min(99, Math.max(90, r.aiMatch || 95)),
@@ -52,7 +55,7 @@ export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJ
     const textMatches = rooms
       .filter((r) => r.name.toLowerCase().includes(query))
       .map((r) => ({
-        id: `rec-dyn-${r.id}`,
+        id: r.id,
         name: r.name,
         subject: r.subject,
         aiMatch: 92,
@@ -67,6 +70,12 @@ export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJ
 
   const recentList = recentlyJoinedRooms.length > 0 ? recentlyJoinedRooms : recentlyJoined;
 
+  const handleNavigateRoom = (roomId) => {
+    if (!roomId) return;
+    const cleanId = String(roomId).replace(/^rec-dyn-/, '');
+    window.open(`/study-rooms/${cleanId}`, '_blank');
+  };
+
   return (
     <div className="space-y-6">
       
@@ -78,7 +87,11 @@ export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJ
         </div>
         <div className="space-y-3">
           {dynamicRecommendations.map(room => (
-            <div key={room.id} className="group flex items-center justify-between p-3 rounded-lg border border-[#2A2D33] hover:border-[#8B5CF6]/50 bg-[#0D0F12] transition-colors cursor-pointer">
+            <div
+              key={room.id}
+              onClick={() => handleNavigateRoom(room.id)}
+              className="group flex items-center justify-between p-3 rounded-lg border border-[#2A2D33] hover:border-[#8B5CF6]/50 bg-[#0D0F12] transition-colors cursor-pointer"
+            >
               <div>
                 <p className="text-sm font-medium text-ink group-hover:text-ink">{room.name}</p>
                 <div className="flex items-center gap-2 mt-1">
@@ -100,7 +113,11 @@ export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJ
         </div>
         <div className="space-y-3">
           {recentList.map(room => (
-            <div key={room.id} className="group flex items-center justify-between p-3 rounded-lg hover:bg-white/[0.02] transition-colors cursor-pointer">
+            <div
+              key={room.id}
+              onClick={() => handleNavigateRoom(room.id)}
+              className="group flex items-center justify-between p-3 rounded-lg hover:bg-white/[0.02] transition-colors cursor-pointer"
+            >
               <div>
                 <p className="text-sm font-medium text-ink-secondary group-hover:text-ink">{room.name}</p>
                 <p className="text-[10px] text-ink-muted mt-1">{room.lastJoined}</p>

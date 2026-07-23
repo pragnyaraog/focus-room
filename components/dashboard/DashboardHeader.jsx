@@ -1,13 +1,15 @@
+'use client';
+
 import React from 'react';
 import { Flame, TrendingUp, Target } from 'lucide-react';
 import { user } from './data/dashboard-data';
+import useProfileTimezone from '@/hooks/use-profile-timezone';
+import { friendlyDate, getGreeting } from '@/lib/timezone';
 
 export default function DashboardHeader() {
-  const date = new Date().toLocaleDateString("en-US", {
-    weekday: "long", month: "long", day: "numeric",
-  });
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const ianaTz = useProfileTimezone();
+  const date = friendlyDate(ianaTz);
+  const greeting = getGreeting(ianaTz);
   const firstName = user?.firstName || "Aarav";
   const streak = user?.streak || 12;
 

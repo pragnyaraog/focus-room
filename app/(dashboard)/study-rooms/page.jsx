@@ -173,7 +173,7 @@ export default function StudyRoomsPage() {
           setIsJoinModalOpen(false);
           setInputCode('');
           window.open(`/study-rooms/${selectedPrivateRoom.id}`, '_blank');
-        }, 900);
+        }, 400);
       } else {
         setJoinError('Incorrect room code. Please try again.');
       }
@@ -192,7 +192,7 @@ export default function StudyRoomsPage() {
           setIsJoinModalOpen(false);
           setInputCode('');
           window.open(`/study-rooms/${targetRoom.id}`, '_blank');
-        }, 900);
+        }, 400);
       } else {
         setJoinError('No room found with this code. Please check and try again.');
       }

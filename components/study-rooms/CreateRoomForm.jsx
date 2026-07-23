@@ -171,8 +171,7 @@ export default function CreateRoomForm() {
         setIsSuccess(true);
         setTimeout(() => {
           window.open(`/study-rooms/${newRoom.id}`, '_blank');
-          router.push('/study-rooms');
-        }, 1200);
+        }, 800);
       } catch {
         setError('Could not save the room. Please try again.');
         setIsSubmitting(false);
