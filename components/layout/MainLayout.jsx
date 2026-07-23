@@ -1,6 +1,6 @@
 'use client';
 import React, { useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   LayoutDashboard, Video, Brain, HelpCircle, FileText,
@@ -44,6 +44,7 @@ function NavLink({ item, active, onClick }) {
 
 export default function MainLayout({ children }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -108,11 +109,11 @@ export default function MainLayout({ children }) {
             </button>
             {profileOpen && (
               <div className="mt-1 mx-1 bg-[#1D1D22] border border-[#2A2D33] rounded-lg overflow-hidden">
-                <a href="/logout" onClick={e => e.preventDefault()}
-                  className="flex items-center gap-2.5 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10 transition-colors">
+                <button onClick={() => router.push('/login')}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10 transition-colors">
                   <LogOut className="w-3.5 h-3.5" />
                   Sign out
-                </a>
+                </button>
               </div>
             )}
           </div>
