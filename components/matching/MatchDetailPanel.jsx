@@ -1,10 +1,10 @@
 "use client";
 
 import React from 'react';
-import { Sparkles, Languages, Calendar } from 'lucide-react';
+import { Sparkles, Languages, Calendar, Send, CheckCircle2 } from 'lucide-react';
 import Avatar from '../common/Avatar';
 
-export default function MatchDetailPanel({ student, onSchedule }) {
+export default function MatchDetailPanel({ student, onSchedule, onFollow }) {
   if (!student) {
     return (
       <div className="rounded-xl border border-[#2A2D33] bg-[#1D1D22] p-10 flex items-center justify-center text-center min-h-[340px]">
@@ -14,6 +14,8 @@ export default function MatchDetailPanel({ student, onSchedule }) {
       </div>
     );
   }
+
+  const isInvited = student.status === 'invited';
 
   return (
     <div className="rounded-xl border border-[#2A2D33] bg-[#1D1D22] p-6">
@@ -39,6 +41,23 @@ export default function MatchDetailPanel({ student, onSchedule }) {
       </div>
 
       <div className="h-px bg-[#2A2D33] mb-5" />
+
+      {/* Invite Sent Banner */}
+      {isInvited && (
+        <div className="mb-5 bg-[#22C55E]/8 rounded-xl p-4 border border-[#22C55E]/20">
+          <div className="flex items-center gap-1.5 mb-2">
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#22C55E]" />
+            <span className="text-[10px] font-bold tracking-wide uppercase text-[#22C55E]">
+              Invite Sent
+            </span>
+          </div>
+          {student.inviteMessage && (
+            <p className="text-xs leading-relaxed text-[#9E9B9A] italic">
+              &quot;{student.inviteMessage}&quot;
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Matched Because AI Block */}
       <div className="mb-5 bg-[#8B5CF6]/5 rounded-xl p-4 border border-[#8B5CF6]/10">
@@ -71,7 +90,7 @@ export default function MatchDetailPanel({ student, onSchedule }) {
       <div className="mb-6">
         <p className="text-xs text-[#737171] mb-2 font-medium">Strengths:</p>
         <div className="flex flex-wrap gap-1.5">
-          {student.strengths.map((s) => (
+          {(student.strengths || []).map((s) => (
             <span
               key={s}
               className="rounded-full border border-[#2A2D33] px-2.5 py-0.5 text-[9px] font-medium text-[#9E9B9A] bg-[#0D0F12]/30"
@@ -82,14 +101,25 @@ export default function MatchDetailPanel({ student, onSchedule }) {
         </div>
       </div>
 
-      {/* Schedule Button */}
-      <button
-        onClick={() => onSchedule(student)}
-        className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#B36357] hover:bg-[#C96C5E] py-2.5 text-xs font-bold text-[#0D0F12] transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
-      >
-        <Calendar className="h-3.5 w-3.5" />
-        Schedule Study Session
-      </button>
+      {/* Action Buttons */}
+      <div className="space-y-2">
+        <button
+          onClick={() => onSchedule(student)}
+          className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#B36357] hover:bg-[#C96C5E] py-2.5 text-xs font-bold text-[#0D0F12] transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
+        >
+          {isInvited ? (
+            <>
+              <Send className="h-3.5 w-3.5" />
+              Open Study Session
+            </>
+          ) : (
+            <>
+              <Calendar className="h-3.5 w-3.5" />
+              Schedule Study Session
+            </>
+          )}
+        </button>
+      </div>
     </div>
   );
 }

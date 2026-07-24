@@ -1,11 +1,11 @@
 "use client";
 
 import React from 'react';
-import { MessageCircle, UserPlus } from 'lucide-react';
+import { MessageCircle, Send } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import MatchScoreBadge from '../cards/MatchScoreBadge';
 
-export default function MatchListItem({ student, isSelected, onSelect, onChat, onInvite }) {
+export default function MatchListItem({ student, isSelected, onSelect, onChat, onInvite, onFollow }) {
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -59,17 +59,21 @@ export default function MatchListItem({ student, isSelected, onSelect, onChat, o
         >
           <button
             onClick={() => onChat(student)}
-            className="flex items-center gap-1.5 rounded-lg border border-[#2A2D33] hover:border-[#3A3D43] px-3.5 py-2 text-xs font-semibold text-[#FDFDFD] bg-transparent transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
+            className="flex items-center gap-1.5 rounded-lg border border-[#2A2D33] hover:border-[#3A3D43] px-3 py-2 text-xs font-semibold text-[#FDFDFD] bg-transparent transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
           >
             <MessageCircle className="h-3.5 w-3.5 text-[#9E9B9A]" />
             Chat
           </button>
           <button
             onClick={() => onInvite(student)}
-            className="flex items-center gap-1.5 rounded-lg bg-[#B36357] hover:bg-[#C96C5E] px-3.5 py-2 text-xs font-semibold text-[#0D0F12] transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357] ${
+              student.status === 'invited'
+                ? 'bg-[#22C55E]/15 border border-[#22C55E]/30 text-[#22C55E]'
+                : 'bg-[#B36357] hover:bg-[#C96C5E] text-[#0D0F12]'
+            }`}
           >
-            <UserPlus className="h-3.5 w-3.5 text-[#0D0F12]" />
-            Invite
+            <Send className={`h-3.5 w-3.5 ${student.status === 'invited' ? 'text-[#22C55E]' : 'text-[#0D0F12]'}`} />
+            {student.status === 'invited' ? 'Invited' : 'Invite'}
           </button>
         </div>
       </div>

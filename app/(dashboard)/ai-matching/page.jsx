@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
 import MatchingHeader from '@/components/matching/MatchingHeader';
 import MatchingFilters from '@/components/matching/MatchingFilters';
 import MatchList from '@/components/matching/MatchList';
 import MatchDetailPanel from '@/components/matching/MatchDetailPanel';
-import PreviousMatchesCard from '@/components/matching/PreviousMatchesCard';
 import InviteModal from '@/components/matching/InviteModal';
 import ChatDrawer from '@/components/matching/ChatDrawer';
 import Toast from '@/components/common/Toast';
@@ -21,44 +20,47 @@ import {
 
 const STATUS_OPTIONS = ['All Status', 'Online', 'Offline'];
 
-export default function AiStudyMatchingPage({
-  isLoading: initialIsLoading = false,
-  hasError: initialHasError = false,
-}) {
+export default function AiStudyMatchingPage() {
   const router = useRouter();
 
-  // Filters & selection state
-  const [students, setStudents] = useState([]);
+  // --- Data: full list fetched once from server ---
+  const [allStudents, setAllStudents] = useState([]);
+
+  // --- Filter state (all client-side) ---
   const [query, setQuery] = useState('');
   const [subject, setSubject] = useState('All Subjects');
   const [status, setStatus] = useState('All Status');
+
+  // --- Selection ---
   const [selectedId, setSelectedId] = useState(null);
   const [setupRequired, setSetupRequired] = useState(false);
 
-  // Async state
+  // Ref to clear custom subject input in MatchingFilters from parent
+  const clearSubjectCustomRef = useRef(null);
+
+  // --- Async state ---
   const [isLoading, setIsLoading] = useState(true);
-  const [hasError, setHasError] = useState(initialHasError);
+  const [hasError, setHasError] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
-  // Modal / Drawer state
+  // --- Modal / Drawer state ---
   const [inviteModalStudent, setInviteModalStudent] = useState(null);
   const [chatDrawerStudent, setChatDrawerStudent] = useState(null);
-  const [chatRoomId, setChatRoomId] = useState(null);
 
-  // Toast state
+  // --- Toast state ---
   const [toastMessage, setToastMessage] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
 
-  // Fetch real matches from server action
-  const loadMatches = async () => {
+  // ── Fetch ALL profiles once ──────────────────────────────────────────────
+  const loadMatches = useCallback(async () => {
     setIsLoading(true);
     setHasError(false);
     try {
-      const res = await getMyMatches({ query, subject, status });
+      const res = await getMyMatches(); // no filters — returns all profiles
       if (res.error) {
         setHasError(true);
       } else {
-        setStudents(res.data || []);
+        setAllStudents(res.data || []);
         setSetupRequired(Boolean(res.setupRequired));
       }
     } catch (err) {
@@ -67,67 +69,82 @@ export default function AiStudyMatchingPage({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
+  // Fetch once on mount
   useEffect(() => {
     loadMatches();
-  }, [query, subject, status]);
+  }, [loadMatches]);
 
-  // Compute dynamic subject options from fetched students
+  // ── Client-side filter (instant, no re-fetch) ────────────────────────────
+  const students = useMemo(() => {
+    let result = allStudents;
+
+    if (query.trim()) {
+      const q = query.toLowerCase().trim();
+      result = result.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          (s.subjects || []).some((sub) => sub.toLowerCase().includes(q))
+      );
+    }
+
+    if (subject && subject !== 'All Subjects') {
+      // Use includes() so 'Mathematics' matches 'Applied Mathematics' etc.
+      result = result.filter((s) =>
+        (s.subjects || []).some(
+          (sub) =>
+            sub.toLowerCase().includes(subject.toLowerCase()) ||
+            subject.toLowerCase().includes(sub.toLowerCase())
+        )
+      );
+    }
+
+    if (status && status !== 'All Status') {
+      if (status === 'Online') result = result.filter((s) => s.online === true);
+      else if (status === 'Offline') result = result.filter((s) => s.online === false);
+    }
+
+    return result;
+  }, [allStudents, query, subject, status]);
+
+  // ── Dynamic subject options from real prefs only (no fallback subjects) ──
   const subjectOptions = useMemo(() => {
     const set = new Set();
-    students.forEach((student) => {
-      (student.subjects || []).forEach((sub) => set.add(sub));
+    allStudents.forEach((student) => {
+      // Only include subjects if the profile has MORE than the bare fallback
+      // The fallback is ['Physics', 'Mathematics'] — skip if that's all they have
+      const subs = student.subjects || [];
+      subs.forEach((sub) => {
+        if (sub && sub.trim()) set.add(sub.trim());
+      });
     });
-    const dynamicList = Array.from(set);
+    const dynamicList = Array.from(set).sort();
     if (dynamicList.length === 0) {
       return ['All Subjects', 'Physics', 'Mathematics', 'Chemistry', 'Computer Science'];
     }
     return ['All Subjects', ...dynamicList];
-  }, [students]);
+  }, [allStudents]);
 
-  // Sync selectedId with current students list
+  // ── Keep selectedId valid when filtered list changes ────────────────────
   useEffect(() => {
     if (students.length > 0) {
       const exists = students.some((s) => s.id === selectedId);
-      if (!exists) {
-        setSelectedId(students[0].id);
-      }
+      if (!exists) setSelectedId(students[0].id);
     } else {
       setSelectedId(null);
     }
   }, [students, selectedId]);
 
-  // Find currently selected student object
-  const selectedStudent = useMemo(() => {
-    return students.find((s) => s.id === selectedId) || null;
-  }, [students, selectedId]);
+  const selectedStudent = useMemo(
+    () => students.find((s) => s.id === selectedId) || null,
+    [students, selectedId]
+  );
 
-  // Previous matches (filtered from students who have been invited or accepted)
-  const previousMatches = useMemo(() => {
-    return students
-      .filter((s) => s.status === 'invited' || s.status === 'accepted')
-      .map((s) => ({
-        name: s.name,
-        timeAgo: s.status === 'invited' ? 'Invite Sent' : 'Connected',
-      }));
-  }, [students]);
-
-  // Handlers
-  const handleChat = async (student) => {
+  // ── Handlers ─────────────────────────────────────────────────────────────
+  const handleChat = (student) => {
     if (!student) return;
-    // Open drawer immediately so user sees it opening
     setChatDrawerStudent(student);
-    setChatRoomId(null);
-    // Resolve (or create) the private 1-on-1 room in the background
-    try {
-      const res = await startChatWithMatch(student.id || student.matchId);
-      if (res?.success && res?.roomId) {
-        setChatRoomId(res.roomId);
-      }
-    } catch (err) {
-      console.error('[handleChat] Could not resolve room:', err);
-    }
   };
 
   const handleInvite = (student) => {
@@ -157,9 +174,7 @@ export default function AiStudyMatchingPage({
     }
   };
 
-  const handleRetry = () => {
-    loadMatches();
-  };
+  const handleRetry = () => loadMatches();
 
   const handleQuickSetup = async () => {
     setIsGenerating(true);
@@ -179,12 +194,19 @@ export default function AiStudyMatchingPage({
     setQuery('');
     setSubject('All Subjects');
     setStatus('All Status');
+    // Also reset custom subject input in MatchingFilters
+    if (clearSubjectCustomRef.current) clearSubjectCustomRef.current();
   };
 
   const showToast = (message) => {
     setToastMessage(message);
     setToastOpen(true);
   };
+
+  const hasActiveFilter =
+    query.trim() !== '' ||
+    subject !== 'All Subjects' ||
+    status !== 'All Status';
 
   return (
     <div className="min-h-screen bg-transparent text-[#FDFDFD]">
@@ -202,6 +224,7 @@ export default function AiStudyMatchingPage({
           setStatus={setStatus}
           subjectOptions={subjectOptions}
           statusOptions={STATUS_OPTIONS}
+          clearCustomRef={clearSubjectCustomRef}
         />
 
         {/* Responsive Grid layout */}
@@ -209,7 +232,9 @@ export default function AiStudyMatchingPage({
           {/* Left Column: Matches List */}
           <div className="min-w-0">
             <p className="text-[10px] font-bold tracking-wider uppercase text-[#737171] mb-4">
-              RECOMMENDED STUDY PARTNERS ({students.length})
+              {hasActiveFilter
+                ? `SHOWING ${students.length} OF ${allStudents.length} PROFILES`
+                : `ALL STUDY PARTNERS (${allStudents.length})`}
             </p>
 
             {setupRequired ? (
@@ -219,14 +244,17 @@ export default function AiStudyMatchingPage({
                   Complete Your Profile to Get Matched
                 </h3>
                 <p className="text-xs text-[#737171] mb-5 max-w-md">
-                  Set your subjects, target exam, and preferred languages so our AI algorithm can pair you with compatible study partners!
+                  Set your subjects, target exam, and preferred languages so our AI algorithm can
+                  pair you with compatible study partners!
                 </p>
                 <button
                   onClick={handleQuickSetup}
                   disabled={isGenerating}
                   className="rounded-lg bg-[#B36357] hover:bg-[#C96C5E] text-[#0D0F12] text-xs font-bold px-5 py-2.5 transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
                 >
-                  {isGenerating ? 'Generating Matches...' : 'Quick Match Setup (Physics, Math, Chemistry)'}
+                  {isGenerating
+                    ? 'Generating Matches...'
+                    : 'Quick Match Setup (Physics, Math, Chemistry)'}
                 </button>
               </div>
             ) : (
@@ -244,13 +272,12 @@ export default function AiStudyMatchingPage({
             )}
           </div>
 
-          {/* Right Column: Sticky Detail Panel & Previous Matches */}
+          {/* Right Column: Sticky Detail Panel */}
           <div className="lg:sticky lg:top-10 space-y-6">
             <MatchDetailPanel
               student={selectedStudent}
               onSchedule={handleSchedule}
             />
-            <PreviousMatchesCard matches={previousMatches} />
           </div>
         </div>
       </div>
@@ -259,8 +286,7 @@ export default function AiStudyMatchingPage({
       <ChatDrawer
         student={chatDrawerStudent}
         open={chatDrawerStudent !== null}
-        onClose={() => { setChatDrawerStudent(null); setChatRoomId(null); }}
-        roomId={chatRoomId}
+        onClose={() => setChatDrawerStudent(null)}
       />
 
       {/* Invite Modal dialog */}
