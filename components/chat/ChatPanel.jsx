@@ -1,37 +1,26 @@
 'use client';
-import React, { useState } from 'react';
+import React from 'react';
 import { MessageSquare, ChevronRight, ChevronLeft } from 'lucide-react';
 import ChatMessageList from './ChatMessageList';
 import ChatInput from './ChatInput';
+import { useRoomMessages } from "@/lib/hooks/use-room-messages";
 
-const INITIAL_MESSAGES = [
-  { id: 1, senderId: 'ps', sender: 'Priya Sharma', initials: 'PS', text: "Can someone explain the difference between SN1 and SN2 mechanisms?", timestamp: '14:02', isOwn: false },
-  { id: 2, senderId: 'rd', sender: 'Rohan Desai', initials: 'RD', text: "SN1 is unimolecular — rate depends only on substrate. SN2 is bimolecular, backside attack, rate depends on both.", timestamp: '14:03', isOwn: false },
-  { id: 3, senderId: 'rd', sender: 'Rohan Desai', initials: 'RD', text: "Tertiary carbocations favor SN1. Primary favor SN2.", timestamp: '14:03', isOwn: false },
-  { id: 4, senderId: 'am', sender: 'Aarav Mehta', initials: 'AM', text: "Right. And the solvent matters a lot — polar protic stabilizes the carbocation intermediate in SN1.", timestamp: '14:04', isOwn: true },
-  { id: 5, senderId: 'ai', sender: 'Ananya Iyer', initials: 'AI', text: "So for the exam, secondary substrates can go either way depending on conditions?", timestamp: '14:05', isOwn: false },
-  { id: 6, senderId: 'am', sender: 'Aarav Mehta', initials: 'AM', text: "Exactly. Look at the nucleophile strength and solvent together.", timestamp: '14:06', isOwn: true },
-  { id: 7, senderId: 'ps', sender: 'Priya Sharma', initials: 'PS', text: "This makes sense now. Should we go through the benzene ring reactions next?", timestamp: '14:08', isOwn: false },
-  { id: 8, senderId: 'rd', sender: 'Rohan Desai', initials: 'RD', text: "Yes, electrophilic aromatic substitution. I've got the mechanism steps noted.", timestamp: '14:09', isOwn: false },
-  { id: 9, senderId: 'am', sender: 'Aarav Mehta', initials: 'AM', text: "Let's start with the activating vs deactivating groups. That's usually the tricky part.", timestamp: '14:10', isOwn: true },
-];
+export default function ChatPanel({
+  roomId,
+  collapsed,
+  onCollapseToggle,
+  nested = false
+}) {
 
-export default function ChatPanel({ collapsed, onCollapseToggle, nested = false }) {
-  const [messages, setMessages] = useState(INITIAL_MESSAGES);
-
-  const handleSend = (text) => {
-    const newMsg = {
-      id: Date.now(),
-      senderId: 'am',
-      sender: 'Aarav Mehta',
-      initials: 'AM',
-      text,
-      timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }),
-      isOwn: true,
-    };
-    setMessages(prev => [...prev, newMsg]);
-  };
-
+  console.log("🔥 CHAT PANEL RENDERED");
+  console.log("🔥 ROOM ID RECEIVED:", roomId);
+  const {
+    messages,
+    loading,
+    error,
+    send
+  } = useRoomMessages(roomId);
+  console.log("ROOM ID =", roomId);
   if (nested) {
     return (
       <div className="flex flex-col h-full bg-transparent overflow-hidden">
@@ -39,7 +28,12 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false 
         <ChatMessageList messages={messages} />
 
         {/* Input */}
-        <ChatInput onSend={handleSend} />
+        <ChatInput
+          onSend={(text) => {
+            console.log("ChatPanel send:", text);
+            send(text);
+          }}
+        />
       </div>
     );
   }
@@ -57,7 +51,7 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false 
         <div className="w-px h-4 bg-white/[0.06]" />
         <MessageSquare className="w-4 h-4 text-[#94A3B8]" />
         <div className="flex items-center justify-center w-5 h-5 rounded-full bg-[#D98372] text-white text-[8px] font-bold">
-          {messages.length}
+          {messages ? messages.length : 0}
         </div>
       </div>
     );
@@ -84,8 +78,7 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false 
       <ChatMessageList messages={messages} />
 
       {/* Input */}
-      <ChatInput onSend={handleSend} />
+      <ChatInput onSend={send} />
     </div>
   );
 }
-

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import useProfileTimezone from '@/hooks/use-profile-timezone';
 import { currentTimeHHMM } from '@/lib/timezone';
+import ChatPanel from '@/components/chat/ChatPanel';
 
 // ── Design Token Palette (Exact Match to Reference Screenshot) ─────────────────
 const C = {
@@ -612,23 +613,8 @@ export default function StudyRoomPage() {
   // ── Fullscreen State ──
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Auto-enter fullscreen when room opens
+  // Listen for fullscreen change (e.g. user presses Escape or clicks fullscreen button)
   useEffect(() => {
-    const enterFullscreen = async () => {
-      try {
-        if (document.documentElement.requestFullscreen) {
-          await document.documentElement.requestFullscreen();
-        } else if (document.documentElement.webkitRequestFullscreen) {
-          await document.documentElement.webkitRequestFullscreen();
-        }
-        setIsFullscreen(true);
-      } catch (e) {
-        // Fullscreen may be blocked by browser policy
-      }
-    };
-    enterFullscreen();
-
-    // Listen for fullscreen change (e.g. user presses Escape)
     const onFsChange = () => {
       setIsFullscreen(!!document.fullscreenElement);
     };
@@ -1593,176 +1579,7 @@ export default function StudyRoomPage() {
 
               {/* ── 1. CHAT TAB ── */}
               {activeTab === 'Chat' && (
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-
-                  {/* Messages Feed */}
-                  <div style={{
-                    flex: 1,
-                    overflowY: 'auto',
-                    padding: '16px 14px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 12,
-                    scrollbarWidth: 'thin',
-                    scrollbarColor: '#2A3250 transparent',
-                  }}>
-                    {chatMessages.map((msg, idx) => {
-                      const isFirstFromSender = idx === 0 || chatMessages[idx - 1].sender !== msg.sender;
-                      return (
-                        <div
-                          key={msg.id}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: msg.isSelf ? 'flex-end' : 'flex-start',
-                            gap: 3,
-                            marginTop: isFirstFromSender && idx > 0 ? 6 : 0,
-                          }}
-                        >
-                          {/* Sender name (only for first bubble in a group) */}
-                          {!msg.isSelf && isFirstFromSender && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginLeft: 2 }}>
-                              <div style={{
-                                width: 22, height: 22, borderRadius: '50%',
-                                background: `hsl(${msg.sender.charCodeAt(0) * 37 % 360}, 55%, 40%)`,
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                fontSize: 10, fontWeight: 700, color: '#fff', flexShrink: 0,
-                              }}>
-                                {msg.sender[0]}
-                              </div>
-                              <span style={{ fontSize: 12, color: C.textMuted, fontWeight: 600 }}>
-                                {msg.sender}
-                              </span>
-                            </div>
-                          )}
-
-                          {/* Bubble */}
-                          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, flexDirection: msg.isSelf ? 'row-reverse' : 'row' }}>
-                            <div style={{
-                              background: msg.isSelf
-                                ? 'linear-gradient(135deg, #4F52B8, #6366F1)'
-                                : '#1C2436',
-                              color: C.textPrimary,
-                              padding: '9px 14px',
-                              borderRadius: msg.isSelf ? '18px 4px 18px 18px' : '4px 18px 18px 18px',
-                              fontSize: 13.5,
-                              maxWidth: '82%',
-                              lineHeight: 1.5,
-                              boxShadow: msg.isSelf
-                                ? '0 2px 12px rgba(99,102,241,0.3)'
-                                : '0 2px 8px rgba(0,0,0,0.15)',
-                              wordBreak: 'break-word',
-                            }}>
-                              {msg.text}
-                            </div>
-                          </div>
-
-                          {/* Timestamp */}
-                          {msg.time && (
-                            <span style={{ fontSize: 10.5, color: C.textDim, marginTop: 1, marginLeft: msg.isSelf ? 0 : 4 }}>
-                              {msg.time}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-
-                    {/* Reaction Pills */}
-                    {reactions.map((react) => (
-                      <div
-                        key={react.id}
-                        style={{
-                          alignSelf: 'center',
-                          background: 'rgba(99,102,241,0.08)',
-                          border: '1px solid rgba(99,102,241,0.18)',
-                          borderRadius: 20,
-                          padding: '4px 12px',
-                          fontSize: 11.5,
-                          color: C.textMuted,
-                        }}
-                      >
-                        {react.text}
-                      </div>
-                    ))}
-
-                    <div ref={chatEndRef} />
-                  </div>
-
-                  {/* Quick Emoji Reactions */}
-                  <div style={{
-                    display: 'flex', gap: 6, padding: '6px 14px',
-                    borderTop: `1px solid ${C.border}`,
-                  }}>
-                    {['👍', '🔥', '💡', '👏', '❓'].map((emoji) => (
-                      <button
-                        key={emoji}
-                        onClick={() => {
-                          setReactions((prev) => [
-                            ...prev,
-                            { id: `r-${Date.now()}`, text: `You reacted ${emoji}` },
-                          ]);
-                        }}
-                        style={{
-                          background: 'rgba(255,255,255,0.04)', border: `1px solid ${C.border}`,
-                          borderRadius: 8, padding: '4px 8px', fontSize: 15, cursor: 'pointer',
-                          transition: 'all 120ms',
-                        }}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Chat Input Bar */}
-                  <div style={{
-                    padding: '10px 12px',
-                    borderTop: `1px solid ${C.border}`,
-                    background: C.sidebarBg,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}>
-                    {/* Input Field */}
-                    <input
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
-                      placeholder="Message the room..."
-                      style={{
-                        flex: 1,
-                        background: '#1A2133',
-                        border: `1px solid ${C.border}`,
-                        borderRadius: 20,
-                        padding: '9px 16px',
-                        fontSize: 13,
-                        color: C.textPrimary,
-                        outline: 'none',
-                        transition: 'border-color 150ms',
-                      }}
-                      onFocus={(e) => e.target.style.borderColor = C.accent}
-                      onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.08)'}
-                    />
-
-                    {/* Send Button */}
-                    <button
-                      onClick={handleSendChat}
-                      disabled={!chatInput.trim()}
-                      style={{
-                        width: 38, height: 38,
-                        borderRadius: '50%',
-                        background: chatInput.trim() ? C.accent : '#1C2336',
-                        border: 'none', color: '#FFFFFF',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        cursor: chatInput.trim() ? 'pointer' : 'default',
-                        boxShadow: chatInput.trim() ? '0 2px 10px rgba(99,102,241,0.4)' : 'none',
-                        transition: 'all 200ms',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Send size={14} style={{ transform: 'translateX(1px)' }} />
-                    </button>
-                  </div>
-                </div>
+                <ChatPanel roomId={roomId} collapsed={false} nested={true} />
               )}
 
               {/* ── 2. AI STUDY PARTNER TAB ── */}

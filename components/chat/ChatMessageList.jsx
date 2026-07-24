@@ -20,7 +20,9 @@ export default function ChatMessageList({ messages }) {
   // Group consecutive messages from same sender
   const grouped = messages.reduce((acc, msg, i) => {
     const prev = messages[i - 1];
-    const isNewGroup = !prev || prev.senderId !== msg.senderId;
+    const prevSender = prev ? (prev.senderId || prev.sender_id || prev.user_id || prev.sender_full_name || prev.sender) : null;
+    const currentSender = msg.senderId || msg.sender_id || msg.user_id || msg.sender_full_name || msg.sender;
+    const isNewGroup = !prev || prevSender !== currentSender;
     acc.push({ ...msg, showHeader: isNewGroup });
     return acc;
   }, []);
@@ -28,7 +30,7 @@ export default function ChatMessageList({ messages }) {
   return (
     <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1 scrollbar-none">
       {grouped.map((msg, i) => (
-        <div key={msg.id} className={msg.showHeader && i !== 0 ? 'mt-3' : ''}>
+        <div key={msg.id || i} className={msg.showHeader && i !== 0 ? 'mt-3' : ''}>
           <ChatMessage
             message={msg}
             isOwn={msg.isOwn}
