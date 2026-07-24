@@ -1,7 +1,6 @@
 import React, { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Users, Clock, Radio, Sparkles, Bookmark, MoreHorizontal, Calendar, Lock, Globe } from 'lucide-react';
-import { joinRoom } from '@/app/actions/rooms';
 
 export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
   const router = useRouter();
@@ -13,15 +12,9 @@ export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
       // Private room — open code modal in parent
       if (onJoinPrivate) onJoinPrivate(room);
     } else {
-      // Public room — call join Server Action then open room
+      // Public room — delegate join and navigation to onJoinSuccess handler
       startTransition(async () => {
-        const { error } = await joinRoom(room.id);
-        if (error && error.error === 'room_full') {
-          alert('This room is full.');
-          return;
-        }
-        if (onJoinSuccess) onJoinSuccess(room);
-        window.open(`/study-rooms/${room.id}`, '_blank');
+        if (onJoinSuccess) await onJoinSuccess(room);
       });
     }
   };
