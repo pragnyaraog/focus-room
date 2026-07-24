@@ -17,6 +17,7 @@ import AiAssistantPanel from '@/components/room/AiAssistantPanel';
 
 export default function SessionPage({ params }) {
   const router = useRouter();
+  const roomId = params?.roomId;
   const [inviteOpen, setInviteOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [rightPanelTab, setRightPanelTab] = useState('chat'); // chat, ai
@@ -101,6 +102,7 @@ export default function SessionPage({ params }) {
             <div className="flex-1 overflow-hidden">
               {rightPanelTab === 'chat' ? (
                 <ChatPanel 
+                  roomId={roomId}
                   collapsed={false} 
                   onCollapseToggle={() => setRightPanelCollapsed(true)} 
                   nested={true}

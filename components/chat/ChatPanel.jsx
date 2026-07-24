@@ -1,8 +1,16 @@
 'use client';
-import React, { useState } from 'react';
+import React from 'react';
 import { MessageSquare, ChevronRight, ChevronLeft } from 'lucide-react';
 import ChatMessageList from './ChatMessageList';
 import ChatInput from './ChatInput';
+import { useRoomMessages } from "@/lib/hooks/use-room-messages";
+
+export default function ChatPanel({
+  roomId,
+  collapsed,
+  onCollapseToggle,
+  nested = false
+}) {
 import { useAuth } from '@/context/AuthContext';
 
 export default function ChatPanel({ collapsed, onCollapseToggle, nested = false, messages: externalMessages = null, onSendMessage = null }) {
@@ -32,6 +40,15 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false,
     setInternalMessages(prev => [...prev, newMsg]);
   };
 
+  console.log("🔥 CHAT PANEL RENDERED");
+  console.log("🔥 ROOM ID RECEIVED:", roomId);
+  const {
+    messages,
+    loading,
+    error,
+    send
+  } = useRoomMessages(roomId);
+  console.log("ROOM ID =", roomId);
   if (nested) {
     return (
       <div className="flex flex-col h-full bg-transparent overflow-hidden">
@@ -39,7 +56,12 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false,
         <ChatMessageList messages={messages} />
 
         {/* Input */}
-        <ChatInput onSend={handleSend} />
+        <ChatInput
+          onSend={(text) => {
+            console.log("ChatPanel send:", text);
+            send(text);
+          }}
+        />
       </div>
     );
   }
@@ -57,7 +79,7 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false,
         <div className="w-px h-4 bg-white/[0.06]" />
         <MessageSquare className="w-4 h-4 text-[#94A3B8]" />
         <div className="flex items-center justify-center w-5 h-5 rounded-full bg-[#D98372] text-white text-[8px] font-bold">
-          {messages.length}
+          {messages ? messages.length : 0}
         </div>
       </div>
     );
@@ -84,8 +106,7 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false,
       <ChatMessageList messages={messages} />
 
       {/* Input */}
-      <ChatInput onSend={handleSend} />
+      <ChatInput onSend={send} />
     </div>
   );
 }
-

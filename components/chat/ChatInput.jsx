@@ -7,10 +7,15 @@ export default function ChatInput({ onSend }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+
     const trimmed = value.trim();
     if (!trimmed) return;
+
+    console.log("ChatInput:", trimmed);
+
     onSend?.(trimmed);
-    setValue('');
+
+    setValue("");
   };
 
   const handleKeyDown = (e) => {
@@ -55,11 +60,10 @@ export default function ChatInput({ onSend }) {
         <button
           type="submit"
           disabled={!value.trim()}
-          className={`p-1.5 rounded-lg transition-all duration-150 ${
-            value.trim()
+          className={`p-1.5 rounded-lg transition-all duration-150 ${value.trim()
               ? 'bg-[#B36357] hover:bg-[#C96C5E] text-[#0D0F12]'
               : 'bg-[#2A2D33] text-[#737171] cursor-not-allowed'
-          }`}
+            }`}
         >
           <Send className="w-3 h-3" />
         </button>
