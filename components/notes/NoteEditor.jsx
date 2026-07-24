@@ -8,12 +8,14 @@ import {
 import NoteEditorToolbar from './NoteEditorToolbar';
 import ShareNoteModal from './ShareNoteModal';
 import DeleteNoteConfirm from './DeleteNoteConfirm';
+import Toast from '@/components/common/Toast';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem
 } from '@/components/ui/dropdown-menu';
+import { updateNote, togglePin as togglePinAction } from '@/app/actions/notes';
 
 const subjectOptions = ['Physics', 'Chemistry', 'Mathematics', 'Computer Science'];
 
@@ -22,7 +24,7 @@ export default function NoteEditor({
   onUpdateNote,
   onBack,
   onDeleteNote,
-  simulateSaveError = false
+  onDuplicateNote,
 }) {
   const [title, setTitle] = useState(note?.title || '');
   const [content, setContent] = useState(note?.content || '');
@@ -34,6 +36,11 @@ export default function NoteEditor({
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  // Toast state for inline feedback
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastOpen, setToastOpen] = useState(false);
+  const triggerToast = (msg) => { setToastMessage(msg); setToastOpen(true); };
 
   const textareaRef = useRef(null);
   const isFirstMount = useRef(true);
@@ -63,7 +70,7 @@ export default function NoteEditor({
     }
   }, [note?.id]);
 
-  // Debounced auto-save simulation
+  // Debounced auto-save — calls real Supabase updateNote server action
   useEffect(() => {
     if (isFirstMount.current) {
       isFirstMount.current = false;
@@ -71,11 +78,10 @@ export default function NoteEditor({
     }
 
     setSaveStatus('saving');
-    const delay = setTimeout(() => {
-      if (simulateSaveError) {
-        setSaveStatus('error');
-      } else {
-        const updated = {
+    const delay = setTimeout(async () => {
+      try {
+        // Optimistically update parent state
+        const optimistic = {
           ...note,
           title,
           content,
@@ -84,10 +90,20 @@ export default function NoteEditor({
           collaborators,
           updatedAt: 'Just now'
         };
-        onUpdateNote(updated);
+        onUpdateNote(optimistic);
+
+        // Persist to Supabase
+        const { error } = await updateNote(note.id, { title, content, subject });
+        if (error) {
+          console.error('[NoteEditor] auto-save error:', error.message);
+          setSaveStatus('error');
+          return;
+        }
         setSaveStatus('saved');
-        const flashTimeout = setTimeout(() => setSaveStatus('idle'), 1500);
-        return () => clearTimeout(flashTimeout);
+        setTimeout(() => setSaveStatus('idle'), 1500);
+      } catch (err) {
+        console.error('[NoteEditor] auto-save exception:', err);
+        setSaveStatus('error');
       }
     }, 1000);
 
@@ -158,41 +174,88 @@ export default function NoteEditor({
     }, 800);
   };
 
-  const handleRetrySave = () => {
+  const handleRetrySave = async () => {
     setSaveStatus('saving');
-    setTimeout(() => {
+    try {
+      const { error } = await updateNote(note.id, { title, content, subject });
+      if (error) {
+        setSaveStatus('error');
+        return;
+      }
       const updated = {
-        ...note,
-        title,
-        content,
-        subject,
-        pinned,
-        collaborators,
-        updatedAt: 'Just now'
+        ...note, title, content, subject, pinned, collaborators, updatedAt: 'Just now'
       };
       onUpdateNote(updated);
       setSaveStatus('saved');
       setTimeout(() => setSaveStatus('idle'), 1500);
-    }, 500);
+    } catch {
+      setSaveStatus('error');
+    }
   };
 
-  const handleDuplicate = () => {
-    const duplicated = {
-      ...note,
-      id: `note-${Date.now()}`,
-      title: `${title} (Copy)`,
-      content,
-      subject,
-      pinned: false,
-      collaborators: [],
-      updatedAt: 'Just now'
-    };
-    onUpdateNote(duplicated);
-    alert('Note duplicated successfully!');
+  const handleDuplicate = async () => {
+    if (!onDuplicateNote) return;
+    const duplicated = await onDuplicateNote(note.id);
+    if (duplicated) {
+      // The parent (NotesShell) already adds the note to state and shows toast.
+      // We don't need to do anything else here.
+    }
   };
 
-  const handleExport = () => {
-    alert('Note exported as PDF (Mock Action)');
+  const handleExport = async () => {
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = 15;
+      const maxWidth = pageWidth - margin * 2;
+      let y = margin;
+
+      // Title
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(20);
+      const titleText = title || 'Untitled Note';
+      const titleLines = doc.splitTextToSize(titleText, maxWidth);
+      doc.text(titleLines, margin, y);
+      y += titleLines.length * 8 + 4;
+
+      // Subject badge
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(120, 120, 120);
+      doc.text(`Subject: ${subject}`, margin, y);
+      y += 8;
+
+      // Divider line
+      doc.setDrawColor(200, 200, 200);
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 6;
+
+      // Content body
+      doc.setTextColor(30, 30, 30);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'normal');
+      const contentText = content || '';
+      const contentLines = doc.splitTextToSize(contentText, maxWidth);
+      const lineHeight = 5;
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      for (const line of contentLines) {
+        if (y + lineHeight > pageHeight - margin) {
+          doc.addPage();
+          y = margin;
+        }
+        doc.text(line, margin, y);
+        y += lineHeight;
+      }
+
+      const filename = `${(title || 'Untitled Note').replace(/[^a-zA-Z0-9 ]/g, '').trim()}.pdf`;
+      doc.save(filename);
+      triggerToast('Note exported as PDF');
+    } catch (err) {
+      console.error('[NoteEditor] PDF export error:', err);
+      triggerToast('Failed to export PDF');
+    }
   };
 
   return (
@@ -312,16 +375,7 @@ export default function NoteEditor({
               Last edited: <span className="text-[#9E9B9A] font-semibold">{note?.updatedAt || 'Recently'}</span>
             </div>
 
-            {/* Simulated Error Toggle */}
-            <div className="ml-auto flex items-center gap-1.5">
-              <span className="text-[9px] text-[#737171]">Simulate Save Error:</span>
-              <input
-                type="checkbox"
-                checked={simulateSaveError}
-                readOnly
-                className="w-3 h-3 rounded bg-[#0D0F12] border border-[#2A2D33] accent-[#B36357]"
-              />
-            </div>
+
           </div>
 
           {/* Large Editable Title */}
@@ -374,6 +428,13 @@ export default function NoteEditor({
           }}
         />
       )}
+
+      {/* Inline Toast */}
+      <Toast
+        message={toastMessage}
+        open={toastOpen}
+        onClose={() => setToastOpen(false)}
+      />
     </div>
   );
 }
