@@ -46,7 +46,7 @@ export default function ChatMessage({ message, isOwn = false, showHeader = true 
 
         <div
           className={`
-            text-xs text-[#FDFDFD] leading-relaxed whitespace-pre-wrap break-words py-1 px-0 max-w-full
+            text-xs text-[#FDFDFD] leading-relaxed break-words py-1 px-0 max-w-full
             ${isOwn
               ? 'border-l-2 border-[#B36357]/50 pl-2 bg-[#B36357]/[0.04] rounded-r-sm'
               : ''

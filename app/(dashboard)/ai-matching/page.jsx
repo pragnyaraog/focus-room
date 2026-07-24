@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { Sparkles } from 'lucide-react';
 import MatchingHeader from '@/components/matching/MatchingHeader';
 import MatchingFilters from '@/components/matching/MatchingFilters';
 import MatchList from '@/components/matching/MatchList';
@@ -9,174 +11,168 @@ import PreviousMatchesCard from '@/components/matching/PreviousMatchesCard';
 import InviteModal from '@/components/matching/InviteModal';
 import ChatDrawer from '@/components/matching/ChatDrawer';
 import Toast from '@/components/common/Toast';
+import {
+  getMyMatches,
+  inviteToStudy,
+  startChatWithMatch,
+  updateMatchPreferences,
+  generateMatches,
+} from '@/app/actions/matching';
 
-// Strictly defined mock students data matching the spec
-const STUDENTS = [
-  {
-    id: 'priya',
-    name: 'Priya Sharma',
-    match: 94,
-    subjects: ['Physics', 'Mathematics'],
-    timezone: 'GMT+5:30',
-    exam: 'JEE',
-    reason:
-      'Both studying Thermodynamics and Rotational Dynamics at advanced levels. Overlapping peak focus window is 9:00 AM - 11:00 AM.',
-    online: true,
-    language: 'English, Hindi',
-    availability: 'Daily mornings & weekends',
-    strengths: ['Calculus', 'Statics'],
-    avatarColor: 'from-[#B36357] to-[#D98B7D]',
-  },
-  {
-    id: 'rohan',
-    name: 'Rohan Desai',
-    match: 88,
-    subjects: ['Chemistry', 'Physics'],
-    timezone: 'GMT+5:30',
-    exam: 'NEET',
-    reason:
-      'Both working on Organic Chemistry problem set 4. Similar pace through reaction-mechanism drills this week.',
-    online: true,
-    language: 'English',
-    availability: 'Weekday evenings',
-    strengths: ['Reaction Mechanisms', 'Stoichiometry'],
-    avatarColor: 'from-[#6B7280] to-[#3F3F46]',
-  },
-  {
-    id: 'ananya',
-    name: 'Ananya Iyer',
-    match: 82,
-    subjects: ['Mathematics', 'Computer Science'],
-    timezone: 'GMT+5:30',
-    exam: 'AP',
-    reason:
-      'Both preparing for AP Calculus. Shared weak spot on integration by parts.',
-    online: false,
-    language: 'English',
-    availability: 'Weekend afternoons',
-    strengths: ['Integration', 'Series'],
-    avatarColor: 'from-[#4C1D95] to-[#312E81]',
-  },
-  {
-    id: 'vikram',
-    name: 'Vikram Nair',
-    match: 76,
-    subjects: ['Computer Science'],
-    timezone: 'GMT+5:30',
-    exam: 'JEE',
-    reason: 'Common interest in branching, loops, and Java optimization.',
-    online: false,
-    language: 'English, Hindi',
-    availability: 'Late nights',
-    strengths: ['Java', 'DSA'],
-    avatarColor: 'from-[#1F2937] to-[#374151]',
-  },
-];
-
-const PREVIOUS_MATCHES = [
-  { name: 'Rahul V.', timeAgo: '2d ago' },
-];
-
-const SUBJECT_OPTIONS = ['All Subjects', 'Physics', 'Mathematics', 'Chemistry', 'Computer Science'];
 const STATUS_OPTIONS = ['All Status', 'Online', 'Offline'];
 
 export default function AiStudyMatchingPage({
   isLoading: initialIsLoading = false,
   hasError: initialHasError = false,
 }) {
+  const router = useRouter();
+
   // Filters & selection state
+  const [students, setStudents] = useState([]);
   const [query, setQuery] = useState('');
   const [subject, setSubject] = useState('All Subjects');
   const [status, setStatus] = useState('All Status');
-  const [selectedId, setSelectedId] = useState(STUDENTS[0]?.id || null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [setupRequired, setSetupRequired] = useState(false);
 
-  // Async simulations state
-  const [isLoading, setIsLoading] = useState(initialIsLoading);
+  // Async state
+  const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(initialHasError);
+  const [isGenerating, setIsGenerating] = useState(false);
 
   // Modal / Drawer state
   const [inviteModalStudent, setInviteModalStudent] = useState(null);
   const [chatDrawerStudent, setChatDrawerStudent] = useState(null);
+  const [chatRoomId, setChatRoomId] = useState(null);
 
   // Toast state
   const [toastMessage, setToastMessage] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
 
-  // Sync testable props changes to local state
-  useEffect(() => {
-    setIsLoading(initialIsLoading);
-  }, [initialIsLoading]);
-
-  useEffect(() => {
-    setHasError(initialHasError);
-  }, [initialHasError]);
-
-  // Compute filtered students list
-  const filteredStudents = useMemo(() => {
-    return STUDENTS.filter((student) => {
-      // 1. Query filter (case-insensitive name match)
-      const matchesQuery = student.name.toLowerCase().includes(query.toLowerCase());
-
-      // 2. Subject filter
-      const matchesSubject =
-        subject === 'All Subjects' || student.subjects.includes(subject);
-
-      // 3. Status filter
-      let matchesStatus = true;
-      if (status === 'Online') {
-        matchesStatus = student.online === true;
-      } else if (status === 'Offline') {
-        matchesStatus = student.online === false;
+  // Fetch real matches from server action
+  const loadMatches = async () => {
+    setIsLoading(true);
+    setHasError(false);
+    try {
+      const res = await getMyMatches({ query, subject, status });
+      if (res.error) {
+        setHasError(true);
+      } else {
+        setStudents(res.data || []);
+        setSetupRequired(Boolean(res.setupRequired));
       }
+    } catch (err) {
+      console.error('[AiStudyMatchingPage] loadMatches error:', err);
+      setHasError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-      return matchesQuery && matchesSubject && matchesStatus;
-    });
+  useEffect(() => {
+    loadMatches();
   }, [query, subject, status]);
 
-  // Sync selectedId with the filtered list when the filtered list changes
+  // Compute dynamic subject options from fetched students
+  const subjectOptions = useMemo(() => {
+    const set = new Set();
+    students.forEach((student) => {
+      (student.subjects || []).forEach((sub) => set.add(sub));
+    });
+    const dynamicList = Array.from(set);
+    if (dynamicList.length === 0) {
+      return ['All Subjects', 'Physics', 'Mathematics', 'Chemistry', 'Computer Science'];
+    }
+    return ['All Subjects', ...dynamicList];
+  }, [students]);
+
+  // Sync selectedId with current students list
   useEffect(() => {
-    if (filteredStudents.length > 0) {
-      // If current selectedId is not in the filtered list, select the first matching student
-      const exists = filteredStudents.some((s) => s.id === selectedId);
+    if (students.length > 0) {
+      const exists = students.some((s) => s.id === selectedId);
       if (!exists) {
-        setSelectedId(filteredStudents[0].id);
+        setSelectedId(students[0].id);
       }
     } else {
       setSelectedId(null);
     }
-  }, [filteredStudents, selectedId]);
+  }, [students, selectedId]);
 
   // Find currently selected student object
   const selectedStudent = useMemo(() => {
-    return STUDENTS.find((s) => s.id === selectedId) || null;
-  }, [selectedId]);
+    return students.find((s) => s.id === selectedId) || null;
+  }, [students, selectedId]);
+
+  // Previous matches (filtered from students who have been invited or accepted)
+  const previousMatches = useMemo(() => {
+    return students
+      .filter((s) => s.status === 'invited' || s.status === 'accepted')
+      .map((s) => ({
+        name: s.name,
+        timeAgo: s.status === 'invited' ? 'Invite Sent' : 'Connected',
+      }));
+  }, [students]);
 
   // Handlers
-  const handleChat = (student) => {
+  const handleChat = async (student) => {
+    if (!student) return;
+    // Open drawer immediately so user sees it opening
     setChatDrawerStudent(student);
+    setChatRoomId(null);
+    // Resolve (or create) the private 1-on-1 room in the background
+    try {
+      const res = await startChatWithMatch(student.id || student.matchId);
+      if (res?.success && res?.roomId) {
+        setChatRoomId(res.roomId);
+      }
+    } catch (err) {
+      console.error('[handleChat] Could not resolve room:', err);
+    }
   };
 
   const handleInvite = (student) => {
     setInviteModalStudent(student);
   };
 
-  const handleSendInvite = (student, message) => {
+  const handleSendInvite = async (student, message) => {
     setInviteModalStudent(null);
-    setToastMessage(`Invite sent to ${student.name}`);
-    setToastOpen(true);
+    showToast(`Sending invite to ${student.name}...`);
+    const res = await inviteToStudy(student.id || student.matchId, message);
+    if (res.success) {
+      showToast(`Invite sent to ${student.name}!`);
+      loadMatches();
+    } else {
+      showToast(res.error || `Failed to send invite.`);
+    }
   };
 
-  const handleSchedule = (student) => {
-    setToastMessage(`Session request sent to ${student.name}`);
-    setToastOpen(true);
+  const handleSchedule = async (student) => {
+    if (!student) return;
+    showToast(`Creating private study session with ${student.name}...`);
+    const res = await startChatWithMatch(student.id || student.matchId);
+    if (res.success && res.roomId) {
+      router.push(`/study-rooms/${res.roomId}`);
+    } else {
+      showToast(res.error || `Failed to create session.`);
+    }
   };
 
   const handleRetry = () => {
-    setHasError(false);
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 800);
+    loadMatches();
+  };
+
+  const handleQuickSetup = async () => {
+    setIsGenerating(true);
+    showToast('Saving study preferences and generating AI matches...');
+    await updateMatchPreferences({
+      subjects: ['Physics', 'Mathematics', 'Chemistry'],
+      exam: 'JEE',
+      languages: ['English', 'Hindi'],
+      availability: 'Daily mornings & weekends',
+      goals: 'Master problem-solving and concept practice for exams',
+    });
+    setIsGenerating(false);
+    loadMatches();
   };
 
   const handleClearFilters = () => {
@@ -204,7 +200,7 @@ export default function AiStudyMatchingPage({
           setSubject={setSubject}
           status={status}
           setStatus={setStatus}
-          subjectOptions={SUBJECT_OPTIONS}
+          subjectOptions={subjectOptions}
           statusOptions={STATUS_OPTIONS}
         />
 
@@ -213,20 +209,39 @@ export default function AiStudyMatchingPage({
           {/* Left Column: Matches List */}
           <div className="min-w-0">
             <p className="text-[10px] font-bold tracking-wider uppercase text-[#737171] mb-4">
-              RECOMMENDED STUDY PARTNERS ({filteredStudents.length})
+              RECOMMENDED STUDY PARTNERS ({students.length})
             </p>
 
-            <MatchList
-              students={filteredStudents}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onChat={handleChat}
-              onInvite={handleInvite}
-              isLoading={isLoading}
-              hasError={hasError}
-              onRetry={handleRetry}
-              onClearFilters={handleClearFilters}
-            />
+            {setupRequired ? (
+              <div className="rounded-xl border-2 border-[#2A2D33] bg-[#1D1D22] p-10 text-center flex flex-col items-center justify-center">
+                <Sparkles className="h-8 w-8 text-[#B36357] mb-3 animate-pulse" />
+                <h3 className="text-base font-bold text-[#FDFDFD] mb-1">
+                  Complete Your Profile to Get Matched
+                </h3>
+                <p className="text-xs text-[#737171] mb-5 max-w-md">
+                  Set your subjects, target exam, and preferred languages so our AI algorithm can pair you with compatible study partners!
+                </p>
+                <button
+                  onClick={handleQuickSetup}
+                  disabled={isGenerating}
+                  className="rounded-lg bg-[#B36357] hover:bg-[#C96C5E] text-[#0D0F12] text-xs font-bold px-5 py-2.5 transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
+                >
+                  {isGenerating ? 'Generating Matches...' : 'Quick Match Setup (Physics, Math, Chemistry)'}
+                </button>
+              </div>
+            ) : (
+              <MatchList
+                students={students}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onChat={handleChat}
+                onInvite={handleInvite}
+                isLoading={isLoading}
+                hasError={hasError}
+                onRetry={handleRetry}
+                onClearFilters={handleClearFilters}
+              />
+            )}
           </div>
 
           {/* Right Column: Sticky Detail Panel & Previous Matches */}
@@ -235,7 +250,7 @@ export default function AiStudyMatchingPage({
               student={selectedStudent}
               onSchedule={handleSchedule}
             />
-            <PreviousMatchesCard matches={PREVIOUS_MATCHES} />
+            <PreviousMatchesCard matches={previousMatches} />
           </div>
         </div>
       </div>
@@ -244,7 +259,8 @@ export default function AiStudyMatchingPage({
       <ChatDrawer
         student={chatDrawerStudent}
         open={chatDrawerStudent !== null}
-        onClose={() => setChatDrawerStudent(null)}
+        onClose={() => { setChatDrawerStudent(null); setChatRoomId(null); }}
+        roomId={chatRoomId}
       />
 
       {/* Invite Modal dialog */}
