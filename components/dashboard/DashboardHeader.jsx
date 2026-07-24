@@ -2,16 +2,22 @@
 
 import React from 'react';
 import { Flame, TrendingUp, Target } from 'lucide-react';
-import { user } from './data/dashboard-data';
+import { useAuth } from '@/context/AuthContext';
 import useProfileTimezone from '@/hooks/use-profile-timezone';
 import { friendlyDate, getGreeting } from '@/lib/timezone';
 
 export default function DashboardHeader() {
+  const { profile } = useAuth();
+
+  const firstName =
+  profile?.full_name?.split(' ')[0] ||
+  profile?.username ||
+  "User";
+  const streak = profile?.streak || 0;
+
   const ianaTz = useProfileTimezone();
   const date = friendlyDate(ianaTz);
   const greeting = getGreeting(ianaTz);
-  const firstName = user?.firstName || "Aarav";
-  const streak = user?.streak || 12;
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-5">

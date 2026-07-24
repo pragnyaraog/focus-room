@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { aiRecommended, recentlyJoined } from './data/study-rooms-data';
+import { aiRecommended } from './data/study-rooms-data';
 import { Sparkles, History, ArrowRight } from 'lucide-react';
 
 export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJoinedRooms = [] }) {
@@ -68,8 +68,6 @@ export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJ
     return aiRecommended;
   }, [searchQuery, rooms]);
 
-  const recentList = recentlyJoinedRooms.length > 0 ? recentlyJoinedRooms : recentlyJoined;
-
   const handleNavigateRoom = (roomId) => {
     if (!roomId) return;
     const cleanId = String(roomId).replace(/^rec-dyn-/, '');
@@ -112,19 +110,23 @@ export default function SidebarWidgets({ searchQuery = '', rooms = [], recentlyJ
           <h3 className="font-heading font-semibold text-ink text-sm">Recently Joined</h3>
         </div>
         <div className="space-y-3">
-          {recentList.map(room => (
-            <div
-              key={room.id}
-              onClick={() => handleNavigateRoom(room.id)}
-              className="group flex items-center justify-between p-3 rounded-lg hover:bg-white/[0.02] transition-colors cursor-pointer"
-            >
-              <div>
-                <p className="text-sm font-medium text-ink-secondary group-hover:text-ink">{room.name}</p>
-                <p className="text-[10px] text-ink-muted mt-1">{room.lastJoined}</p>
+          {recentlyJoinedRooms.length > 0 ? (
+            recentlyJoinedRooms.map(room => (
+              <div
+                key={room.id}
+                onClick={() => handleNavigateRoom(room.id)}
+                className="group flex items-center justify-between p-3 rounded-lg hover:bg-white/[0.02] transition-colors cursor-pointer"
+              >
+                <div>
+                  <p className="text-sm font-medium text-ink-secondary group-hover:text-ink">{room.name}</p>
+                  <p className="text-[10px] text-ink-muted mt-1">{room.lastJoined}</p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-ink-muted group-hover:text-ink transition-colors opacity-0 group-hover:opacity-100" />
               </div>
-              <ArrowRight className="w-4 h-4 text-ink-muted group-hover:text-ink transition-colors opacity-0 group-hover:opacity-100" />
-            </div>
-          ))}
+            ))
+          ) : (
+            <p className="text-xs text-ink-muted px-1">You haven't joined any rooms yet.</p>
+          )}
         </div>
       </div>
 

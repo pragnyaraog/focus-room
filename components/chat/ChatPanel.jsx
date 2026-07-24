@@ -11,6 +11,34 @@ export default function ChatPanel({
   onCollapseToggle,
   nested = false
 }) {
+import { useAuth } from '@/context/AuthContext';
+
+export default function ChatPanel({ collapsed, onCollapseToggle, nested = false, messages: externalMessages = null, onSendMessage = null }) {
+  const { profile } = useAuth();
+  const userName = profile?.full_name || 'You';
+  const userInitials = profile?.full_name 
+    ? profile.full_name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()
+    : 'Y';
+
+  const [internalMessages, setInternalMessages] = useState([]);
+  const messages = externalMessages !== null ? externalMessages : internalMessages;
+
+  const handleSend = (text) => {
+    if (onSendMessage) {
+      onSendMessage(text);
+      return;
+    }
+    const newMsg = {
+      id: Date.now(),
+      senderId: 'self',
+      sender: userName,
+      initials: userInitials,
+      text,
+      timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }),
+      isOwn: true,
+    };
+    setInternalMessages(prev => [...prev, newMsg]);
+  };
 
   console.log("🔥 CHAT PANEL RENDERED");
   console.log("🔥 ROOM ID RECEIVED:", roomId);

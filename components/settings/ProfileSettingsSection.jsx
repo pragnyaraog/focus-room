@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import AvatarUploader from './AvatarUploader';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
@@ -61,6 +62,7 @@ export default function ProfileSettingsSection({
   const [saved, setSaved] = useState(() => buildFormState(initialProfile, userEmail));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const router = useRouter();
 
   useEffect(() => {
     if (initialProfile) {
@@ -138,6 +140,7 @@ export default function ProfileSettingsSection({
 
     setSaved({ ...form });
     showToast?.('Profile updated', 'success');
+    router.refresh();
   };
 
   const inputClass =
@@ -174,6 +177,7 @@ export default function ProfileSettingsSection({
           setForm(f => ({ ...f, avatar_url: newAvatarUrl }));
           setSaved(s => ({ ...s, avatar_url: newAvatarUrl }));
           showToast?.('Avatar updated', 'success');
+          router.refresh();
         }}
       />
 

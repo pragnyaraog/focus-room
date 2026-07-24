@@ -14,8 +14,8 @@ const avatars = [
 export const dummyParticipants = [
   {
     id: 'p1',
-    name: 'Aarav Mehta',
-    initials: 'AM',
+    name: 'User',
+    initials: 'U',
     avatar: avatars[0],
     isMuted: false,
     isCameraOn: true,
