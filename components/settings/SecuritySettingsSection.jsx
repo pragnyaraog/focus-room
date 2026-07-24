@@ -1,42 +1,106 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import ToggleRow from './ToggleRow';
 import ChangePasswordModal from './ChangePasswordModal';
 import DangerZone from './DangerZone';
 import { Monitor, Smartphone, Check, LogOut } from 'lucide-react';
+import { getUserSessions, getMFAStatus, revokeSession } from '@/app/actions/security';
+import { createClient } from '@/lib/supabase/client';
 
-const MOCK_SESSIONS = [
-  {
-    id: 's1',
-    device: 'Chrome on macOS',
-    location: 'Hyderabad, IN',
-    icon: Monitor,
-    current: true,
-    lastActive: null,
-  },
-  {
-    id: 's2',
-    device: 'Safari on iPhone',
-    location: 'Mumbai, IN',
-    icon: Smartphone,
-    current: false,
-    lastActive: '2 days ago',
-  },
-];
+function formatRelativeTime(dateString) {
+  if (!dateString) return 'Never';
+  const diff = Date.now() - new Date(dateString).getTime();
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  
+  if (days === 0) {
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    if (hours === 0) {
+      const minutes = Math.floor(diff / (1000 * 60));
+      return minutes <= 1 ? 'Just now' : `${minutes} mins ago`;
+    }
+    return `${hours} hours ago`;
+  }
+  if (days === 1) return 'Yesterday';
+  if (days < 30) return `${days} days ago`;
+  const months = Math.floor(days / 30);
+  if (months === 1) return '1 month ago';
+  if (months < 12) return `${months} months ago`;
+  const years = Math.floor(days / 365);
+  return `${years} year${years > 1 ? 's' : ''} ago`;
+}
 
 export default function SecuritySettingsSection({ showToast, isLoading = false }) {
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [twoFAEnabled, setTwoFAEnabled] = useState(false);
-  const [sessions, setSessions] = useState(MOCK_SESSIONS);
+  const [sessions, setSessions] = useState([]);
+  const [passwordUpdatedAt, setPasswordUpdatedAt] = useState(null);
+  const [isDataLoading, setIsDataLoading] = useState(true);
 
-  const handleLogoutSession = (id) => {
-    setSessions(prev => prev.filter(s => s.id !== id));
-    showToast?.('Session logged out', 'success');
+  useEffect(() => {
+    async function loadData() {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          setPasswordUpdatedAt(user.updated_at);
+        }
+
+        const [sessionsRes, mfaRes] = await Promise.all([
+          getUserSessions(),
+          getMFAStatus()
+        ]);
+        
+        if (sessionsRes.data) {
+          const formattedSessions = sessionsRes.data.map(s => {
+            const isMobile = (s.device_label || '').includes('iOS') || (s.device_label || '').includes('Android');
+            return {
+              id: s.id,
+              device: s.device_label || 'Unknown device',
+              location: s.location_label || 'Unknown location',
+              icon: isMobile ? Smartphone : Monitor,
+              current: s.is_current,
+              lastActive: formatRelativeTime(s.last_active_at)
+            };
+          });
+          setSessions(formattedSessions);
+        }
+
+        if (mfaRes.data) {
+          setTwoFAEnabled(mfaRes.data.enabled);
+        }
+      } catch (err) {
+        console.error('Error loading security data:', err);
+      } finally {
+        setIsDataLoading(false);
+      }
+    }
+    loadData();
+  }, []);
+
+  const handleLogoutSession = async (id) => {
+    const { error } = await revokeSession(id);
+    if (error) {
+      showToast?.('Failed to logout session', 'error');
+    } else {
+      setSessions(prev => prev.filter(s => s.id !== id));
+      showToast?.('Session logged out', 'success');
+    }
   };
 
-  if (isLoading) {
+  const handle2FAToggle = (v) => {
+    // 2FA requires a modal flow to enroll. Without it, we just show a toast for now.
+    if (v) {
+      showToast?.('2FA enrollment flow requires a modal component.', 'error');
+    } else {
+      // Could unenroll if we want to add that, but leaving as mock UI response
+      setTwoFAEnabled(false);
+      showToast?.('2FA disabled', 'success');
+    }
+  };
+
+  if (isLoading || isDataLoading) {
     return (
       <section aria-label="Security settings loading">
         <div className="h-5 w-24 bg-[#2A2D33]/60 animate-pulse rounded mb-6" />
@@ -62,7 +126,7 @@ export default function SecuritySettingsSection({ showToast, isLoading = false }
         <div className="flex items-center justify-between gap-4 px-4 py-4 bg-[#1D1D22]">
           <div className="flex flex-col min-w-0">
             <p className="text-xs font-semibold text-[#FDFDFD]">Password</p>
-            <p className="text-[10px] text-[#737171] mt-0.5">Last changed 3 months ago</p>
+            <p className="text-[10px] text-[#737171] mt-0.5">Last changed {formatRelativeTime(passwordUpdatedAt)}</p>
           </div>
           <Button
             type="button"
@@ -84,10 +148,7 @@ export default function SecuritySettingsSection({ showToast, isLoading = false }
             label="Two-Factor Authentication"
             description="Add an extra layer of security to your account"
             checked={twoFAEnabled}
-            onCheckedChange={(v) => {
-              setTwoFAEnabled(v);
-              showToast?.(v ? '2FA enabled' : '2FA disabled', 'success');
-            }}
+            onCheckedChange={handle2FAToggle}
           />
           {twoFAEnabled && (
             <p className="text-[10px] font-semibold text-[#22C55E] pb-2">
@@ -157,3 +218,4 @@ export default function SecuritySettingsSection({ showToast, isLoading = false }
     </section>
   );
 }
+

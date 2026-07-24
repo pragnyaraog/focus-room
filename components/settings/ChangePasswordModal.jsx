@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Eye, EyeOff, Check } from 'lucide-react';
+import { changePassword } from '@/app/actions/security';
 
 function PasswordField({ label, id, value, onChange, placeholder = '••••••••' }) {
   const [show, setShow] = useState(false);
@@ -78,7 +79,7 @@ export default function ChangePasswordModal({ open, onOpenChange, onSuccess }) {
 
   const canSubmit = current.length >= 6 && next.length >= 8 && next === confirm;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (next !== confirm) {
       setError("Passwords don't match.");
@@ -90,12 +91,20 @@ export default function ChangePasswordModal({ open, onOpenChange, onSuccess }) {
     }
     setError('');
     setSaving(true);
-    setTimeout(() => {
+    try {
+      const { data, error: resError } = await changePassword(current, next);
+      if (resError) {
+        setError(resError.message || "Couldn't update password.");
+      } else {
+        onSuccess?.();
+        onOpenChange(false);
+        setCurrent(''); setNext(''); setConfirm('');
+      }
+    } catch (err) {
+      setError('An unexpected error occurred.');
+    } finally {
       setSaving(false);
-      onSuccess?.();
-      onOpenChange(false);
-      setCurrent(''); setNext(''); setConfirm('');
-    }, 700);
+    }
   };
 
   return (

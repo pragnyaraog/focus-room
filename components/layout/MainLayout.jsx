@@ -13,6 +13,7 @@ import UserMenu from '@/components/navigation/UserMenu';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { getStreak } from '@/app/actions/analytics';
+import { logCurrentSession } from '@/app/actions/security';
 
 const navItems = [
   { name: 'Dashboard',     icon: LayoutDashboard, href: '/dashboard' },
@@ -59,6 +60,9 @@ export default function MainLayout({ children }) {
         const { data } = await getStreak();
         if (data) {
           setStreakCount(data.current_streak || 0);
+        }
+        if (typeof window !== 'undefined' && navigator.userAgent) {
+          logCurrentSession(navigator.userAgent).catch(() => {});
         }
       }
     }
