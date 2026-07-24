@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Users, Clock, Radio, Sparkles, Bookmark, MoreHorizontal, Calendar, Lock, Globe } from 'lucide-react';

@@ -9,7 +9,7 @@ import RoomTabs from './RoomTabs';
 import RoomFilters from './RoomFilters';
 import RoomCard from './RoomCard';
 import SidebarWidgets from './SidebarWidgets';
-import { joinRoom } from '@/app/actions/rooms';
+import { joinRoom, joinRoomByCode } from '@/app/actions/rooms';
 
 const ROOMS_PER_PAGE = 3;
 
@@ -64,18 +64,28 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
     setCurrentPage(1);
   }, [searchQuery, activeTab, filters]);
 
-  // Compute stats
+  // Compute stats from real fetched publicRooms data — no hardcoded offsets
   const stats = useMemo(() => {
-    const liveCount     = publicRooms.filter((r) => r.isLive).length;
-    const startingCount = publicRooms.filter((r) => !r.isLive).length;
-    const totalCount    = publicRooms.length;
-    const totalMembers  = publicRooms.reduce((acc, r) => acc + (r.currentMembers || 1), 0);
-    return {
-      liveRooms:      liveCount     + 120,
-      studentsOnline: totalMembers  + 1480,
-      startingSoon:   startingCount + 40,
-      todaysSessions: totalCount    + 880,
-    };
+    // Live Rooms: rooms whose status === 'active' (normaliseRoom sets isLive = status === 'active')
+    const liveRooms = publicRooms.filter((r) => r.isLive).length;
+
+    // Students Online: real member count across all active rooms (normaliseRoom sets currentMembers = members.length)
+    const studentsOnline = publicRooms.reduce((acc, r) => acc + (r.currentMembers || 0), 0);
+
+    // Rooms Starting Soon: 0 — no scheduling column exists in the study_rooms schema.
+    // When a scheduled_at column is added, replace with:
+    //   publicRooms.filter(r => !r.isLive && r.scheduledAt && new Date(r.scheduledAt) - Date.now() <= 30 * 60 * 1000).length
+    const startingSoon = 0;
+
+    // Today's Sessions: rooms created today (created_at is available on every normalised room row)
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todaysSessions = publicRooms.filter((r) => {
+      if (!r.created_at) return false;
+      return new Date(r.created_at) >= todayStart;
+    }).length;
+
+    return { liveRooms, studentsOnline, startingSoon, todaysSessions };
   }, [publicRooms]);
 
   const filteredRooms = useMemo(() => {
@@ -145,56 +155,39 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
 
   const handleJoinByCodeSubmit = async () => {
     const cleanedCode = inputCode.trim().toUpperCase();
+    console.log('=== CLIENT JOIN BY CODE: DEVELOPMENT LOGS ===');
+    console.log('room_code used by Join by Code:', cleanedCode);
+
     if (!cleanedCode) {
       setJoinError('Please enter a room code.');
       return;
     }
 
-    const allRooms = [...publicRooms, ...myRooms];
-    let targetRoom = null;
-
-    if (selectedPrivateRoom) {
-      const roomCode = selectedPrivateRoom.roomCode || selectedPrivateRoom.room_code || '';
-      if (roomCode && roomCode.toUpperCase() === cleanedCode) {
-        targetRoom = selectedPrivateRoom;
-      } else {
-        setJoinError('Incorrect room code. Please try again.');
-        return;
-      }
-    } else {
-      targetRoom = allRooms.find(
-        (r) =>
-          ((r.roomCode || r.room_code) &&
-            (r.roomCode || r.room_code).toUpperCase() === cleanedCode) ||
-          String(r.id).toUpperCase() === cleanedCode
-      );
-
-      if (!targetRoom) {
-        setJoinError('No room found with this code. Please check and try again.');
-        return;
-      }
-    }
-
     setJoinError('');
-    setJoinSuccess(`Code verified! Joining "${targetRoom.name}"...`);
+    setJoinSuccess('Verifying room code...');
 
-    const { error } = await joinRoom(targetRoom.id);
-    if (error) {
+    const result = await joinRoomByCode(cleanedCode);
+
+    if (result.error) {
       setJoinSuccess('');
-      if (error.error === 'not_authenticated') {
+      if (result.error.error === 'not_authenticated') {
         setJoinError('Authentication error: You must be logged in to join a room.');
-      } else if (error.error === 'room_full') {
+      } else if (result.error.error === 'room_full') {
         setJoinError('This room is full.');
+      } else if (result.error.error === 'not_found') {
+        setJoinError('No room found with this code. Please check and try again.');
       } else {
-        setJoinError(error.message || 'Failed to join room.');
+        setJoinError(result.error.message || 'Failed to join room.');
       }
       return;
     }
 
-    handleJoinSuccess(targetRoom);
     setIsJoinModalOpen(false);
     setInputCode('');
-    window.open(`/study-rooms/${targetRoom.id}`, '_blank');
+    setJoinSuccess('');
+
+    // Redirect to the room page
+    window.open(`/study-rooms/${result.data.roomId}`, '_blank');
   };
 
   const renderPageNumbers = () => {

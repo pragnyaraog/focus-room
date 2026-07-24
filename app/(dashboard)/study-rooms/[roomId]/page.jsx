@@ -34,11 +34,12 @@ import { createClient } from '@/lib/supabase/client';
 import {
   getRoom,
   joinRoom,
-  leaveRoom,
   getRoomMembers,
   getRoomMessages,
   sendMessage,
 } from '@/lib/supabase/queries/rooms';
+import { leaveRoom as leaveRoomAction } from '@/app/actions/rooms';
+
 
 // ── Design Token Palette (Exact Match to Reference Screenshot) ─────────────────
 const C = {
@@ -770,8 +771,13 @@ export default function StudyRoomPage() {
   }, [roomId]);
 
   const roomName = roomData?.name || 'Study Room';
-  const roomCode = roomData?.room_code || roomData?.roomCode || roomId.toUpperCase().slice(0, 8);
+  const roomCode = roomData?.room_code || '';
+  if (roomCode) {
+    console.log("=== INVITE MODAL: DEVELOPMENT LOGS ===");
+    console.log("room_code shown in the Invite modal:", roomCode);
+  }
   const inviteUrl = typeof window !== 'undefined' ? `${window.location.origin}/study-rooms/${roomId}` : '';
+
 
   // ── Invite Modal State ──
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -1039,7 +1045,7 @@ export default function StudyRoomPage() {
 
   const handleLeave = async () => {
     if (currentUser) {
-      await leaveRoom(supabase, roomId, currentUser.id);
+      await leaveRoomAction(roomId);
     }
     if (msgChannelRef.current) supabase.removeChannel(msgChannelRef.current);
     if (mbrChannelRef.current) supabase.removeChannel(mbrChannelRef.current);
