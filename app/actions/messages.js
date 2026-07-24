@@ -22,6 +22,18 @@ function isUuid(str) {
     return /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(str);
 }
 
+function stringToUuid(str) {
+    if (!str) return "00000000-0000-4000-8000-000000000000";
+    if (isUuid(str)) return str;
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+        hash = (hash << 5) - hash + str.charCodeAt(i);
+        hash |= 0;
+    }
+    const hex = Math.abs(hash).toString(16).padStart(8, "0");
+    return `${hex.slice(0, 8)}-4000-8000-8000-${(hex + hex).slice(0, 12)}`;
+}
+
 function getInitials(name) {
     if (!name) return "U";
     const parts = name.trim().split(" ").filter(Boolean);
@@ -31,41 +43,48 @@ function getInitials(name) {
     return name.slice(0, 2).toUpperCase();
 }
 
-async function resolveRoomId(dbClient, roomId) {
+async function ensureRoomExists(dbClient, roomId) {
     if (!roomId) return null;
 
-    // 1. Exact match in study_rooms
+    const validUuid = stringToUuid(roomId);
+
+    // 1. Check if study_rooms has this room
     const { data: sr } = await dbClient
         .from("study_rooms")
         .select("id")
-        .eq("id", roomId)
+        .or(`id.eq.${validUuid},id.eq.${roomId},room_code.eq.${roomId}`)
         .maybeSingle();
+
     if (sr?.id) return sr.id;
 
-    // 2. Exact match in rooms
+    // 2. Check if rooms table has this room
     const { data: r } = await dbClient
         .from("rooms")
         .select("id")
-        .eq("id", roomId)
+        .or(`id.eq.${validUuid},id.eq.${roomId},room_code.eq.${roomId}`)
         .maybeSingle();
+
     if (r?.id) return r.id;
 
-    // 3. Fallback to first existing room in study_rooms / rooms to satisfy FK
-    const { data: anySr } = await dbClient
-        .from("study_rooms")
-        .select("id")
-        .limit(1)
-        .maybeSingle();
-    if (anySr?.id) return anySr.id;
+    // 3. Auto-insert room into study_rooms to satisfy FK constraint
+    try {
+        const { data: inserted } = await dbClient
+            .from("study_rooms")
+            .upsert({
+                id: validUuid,
+                name: "Study Room",
+                subject: "General",
+                difficulty: "Medium",
+                language: "English",
+                room_code: roomId.replace(/[^A-Z0-9]/gi, '').slice(0, 8).toUpperCase() || 'ROOM1234',
+            }, { onConflict: "id" })
+            .select("id")
+            .maybeSingle();
 
-    const { data: anyR } = await dbClient
-        .from("rooms")
-        .select("id")
-        .limit(1)
-        .maybeSingle();
-    if (anyR?.id) return anyR.id;
+        if (inserted?.id) return inserted.id;
+    } catch (_) {}
 
-    return roomId;
+    return validUuid;
 }
 
 /**
@@ -101,8 +120,8 @@ export async function sendMessage(
         data: { user },
     } = await supabase.auth.getUser();
 
-    // Resolve room_id to satisfy foreign key constraint if required
-    const targetRoomId = (await resolveRoomId(dbClient, roomId)) || roomId;
+    // Resolve or auto-create room in DB to satisfy FK constraints
+    const targetRoomId = (await ensureRoomExists(dbClient, roomId)) || stringToUuid(roomId);
 
     // Build payload
     const payload = {
@@ -177,7 +196,7 @@ export async function getMessageHistory(
     } = await supabase.auth.getUser();
 
     const currentUserId = user?.id;
-    const targetRoomId = (await resolveRoomId(dbClient, roomId)) || roomId;
+    const targetRoomId = (await ensureRoomExists(dbClient, roomId)) || stringToUuid(roomId);
 
     function formatMsg(msg) {
         const senderName =
