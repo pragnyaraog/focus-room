@@ -1,8 +1,19 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import ToggleRow from './ToggleRow';
 import { Sparkles } from 'lucide-react';
+import { getNotificationPreferences, updateNotificationPreferences } from '@/app/actions/notifications';
+
+const KEY_MAPPING = {
+  sessionReminders: 'session_reminders',
+  partnerInvites: 'study_partner_invites',
+  aiCoach: 'ai_coach_suggestions',
+  newMessages: 'new_messages',
+  roomInvites: 'room_invites',
+  weeklyDigest: 'weekly_progress_summary',
+  productUpdates: 'product_updates',
+};
 
 const INITIAL_TOGGLES = {
   sessionReminders: true,
@@ -22,12 +33,48 @@ function GroupLabel({ children }) {
   );
 }
 
-export default function NotificationSettingsSection({ showToast, isLoading = false }) {
+export default function NotificationSettingsSection({ showToast, isLoading: initialLoading = false }) {
   const [toggles, setToggles] = useState(INITIAL_TOGGLES);
-  const set = (key) => (val) => {
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadPrefs() {
+      try {
+        const { data } = await getNotificationPreferences();
+        if (data) {
+          setToggles({
+            sessionReminders: !!data.session_reminders,
+            partnerInvites: !!data.study_partner_invites,
+            aiCoach: !!data.ai_coach_suggestions,
+            newMessages: !!data.new_messages,
+            roomInvites: !!data.room_invites,
+            weeklyDigest: !!data.weekly_progress_summary,
+            productUpdates: !!data.product_updates,
+          });
+        }
+      } catch (e) {
+        console.error('[NotificationSettingsSection] load error:', e);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadPrefs();
+  }, []);
+
+  const set = (key) => async (val) => {
     setToggles(t => ({ ...t, [key]: val }));
-    // Toast if needed (ToggleRow handles its own flash)
+    const dbField = KEY_MAPPING[key];
+    if (dbField) {
+      try {
+        await updateNotificationPreferences({ [dbField]: val });
+        showToast?.('Notification preferences saved', 'success');
+      } catch (e) {
+        console.error('[NotificationSettingsSection] update error:', e);
+      }
+    }
   };
+
+  const isLoading = initialLoading || loading;
 
   if (isLoading) {
     return (
