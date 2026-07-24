@@ -16,6 +16,8 @@ import Whiteboard from '@/components/room/Whiteboard';
 import AiAssistantPanel from '@/components/room/AiAssistantPanel';
 
 export default function SessionPage({ params }) {
+  const roomId = params.roomId;   // ← ADD THIS LINE
+
   const router = useRouter();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -38,13 +40,13 @@ export default function SessionPage({ params }) {
 
       {/* ── 2. Immersive Sidebar + Center Grid + Right Rail ── */}
       <div className="flex-1 flex overflow-hidden">
-        
+
         {/* LEFT: Participants Panel */}
         <ParticipantsPanel />
 
         {/* CENTER: Video Grid + Whiteboard */}
         <div className="flex-1 flex flex-col overflow-hidden px-4 pb-24 pt-3 gap-3">
-          
+
           {/* Top of Center: Video Strip */}
           <VideoStrip />
 
@@ -87,8 +89,8 @@ export default function SessionPage({ params }) {
                   AI Coach
                 </button>
               </div>
-              
-              <button 
+
+              <button
                 onClick={() => setRightPanelCollapsed(true)}
                 className="p-1 rounded-md text-[#64748B] hover:text-[#F8FAFC] hover:bg-white/[0.04]"
                 title="Collapse sidebar"
@@ -100,9 +102,10 @@ export default function SessionPage({ params }) {
             {/* Tab Contents */}
             <div className="flex-1 overflow-hidden">
               {rightPanelTab === 'chat' ? (
-                <ChatPanel 
-                  collapsed={false} 
-                  onCollapseToggle={() => setRightPanelCollapsed(true)} 
+                <ChatPanel
+                  roomId={roomId}
+                  collapsed={false}
+                  onCollapseToggle={() => setRightPanelCollapsed(true)}
                   nested={true}
                 />
               ) : (

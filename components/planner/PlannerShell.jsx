@@ -8,171 +8,9 @@ import CreateEventModal from './CreateEventModal';
 import Toast from '@/components/common/Toast';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { getEventsForMonth, createEvent, updateEvent, deleteEvent } from '@/app/actions/calendar';
+import { getTasks, createTask, updateTask, deleteTask } from '@/app/actions/tasks';
 import { recordDailyActivityAction } from '@/app/actions/analytics';
-
-// Helper for generating relative dates
-const getRelativeDate = (offsetDays) => {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  d.setHours(0, 0, 0, 0);
-  return d;
-};
-
-// Seed Calendar Events
-const DEFAULT_EVENTS = [
-  {
-    id: 'evt-1',
-    title: 'Study Room: Rotational Mechanics',
-    date: getRelativeDate(0), // Today
-    startTime: '14:00',
-    endTime: '15:30',
-    type: 'room',
-    description: 'Collaborative study room session solving previous year questions on angular momentum and torque.'
-  },
-  {
-    id: 'evt-2',
-    title: '✨ SN1 & SN2 Revision Drill',
-    date: getRelativeDate(0), // Today
-    startTime: '17:00',
-    endTime: '18:15',
-    type: 'ai',
-    description: 'AI recommended revision block to strengthen nucleophilic substitution reaction kinetics.',
-    aiReason: 'Suggested based on your recent note additions to Chemistry mechanisms.'
-  },
-  {
-    id: 'evt-3',
-    title: 'Personal: Email Calculus Tutor',
-    date: getRelativeDate(1), // Tomorrow
-    startTime: '10:00',
-    endTime: '10:30',
-    type: 'personal',
-    description: 'Ask questions regarding vector space base dimensions and coordinates transformation.'
-  },
-  {
-    id: 'evt-4',
-    title: 'EXAM: Physics Midterm',
-    date: getRelativeDate(3),
-    startTime: '09:00',
-    endTime: '12:00',
-    type: 'exam',
-    description: 'Midterm covering Rotational Dynamics, Kinematics, and Thermodynamics.'
-  },
-  {
-    id: 'evt-5',
-    title: 'Study Room: Linear Algebra basis',
-    date: getRelativeDate(5),
-    startTime: '16:00',
-    endTime: '17:30',
-    type: 'room',
-    description: 'Solve problems on span and basis coordinates with Neha and Aditya.'
-  },
-  {
-    id: 'evt-6',
-    title: '✨ Graph Traversals Practice',
-    date: getRelativeDate(7),
-    startTime: '11:00',
-    endTime: '12:30',
-    type: 'ai',
-    description: 'Practice DFS and BFS coding exercises.',
-    aiReason: 'Suggested because it is a key topic in upcoming Computer Science exams.'
-  },
-  {
-    id: 'evt-7',
-    title: 'Chemistry: Study Reagents List',
-    date: getRelativeDate(-1), // Yesterday
-    startTime: '15:00',
-    endTime: '16:30',
-    type: 'personal',
-    description: 'Create flashcards for oxidizers and reducers.'
-  },
-  {
-    id: 'evt-8',
-    title: 'EXAM: Organic Chemistry Quiz',
-    date: getRelativeDate(10),
-    startTime: '10:00',
-    endTime: '11:30',
-    type: 'exam',
-    description: 'Quiz on aldehydes, ketones, and carboxylic acids.'
-  },
-  {
-    id: 'evt-9',
-    title: 'Study Room: BFS & DFS Coding',
-    date: getRelativeDate(12),
-    startTime: '14:30',
-    endTime: '16:00',
-    type: 'room',
-    description: 'Write traversal codes in visual debugger sandbox.'
-  },
-  {
-    id: 'evt-10',
-    title: 'Personal: Schedule Weekly Review',
-    date: getRelativeDate(15),
-    startTime: '09:00',
-    endTime: '10:00',
-    type: 'personal',
-    description: 'Plan the syllabus targets for the upcoming fortnight.'
-  }
-];
-
-// Seed To-Do Tasks
-const DEFAULT_TASKS = [
-  {
-    id: 'tsk-1',
-    title: 'Finish Rotational Mechanics problem set',
-    priority: 'high',
-    dueDate: getRelativeDate(0), // Today
-    subject: 'Physics',
-    completed: false
-  },
-  {
-    id: 'tsk-2',
-    title: 'Review SN1 vs SN2 flashcards',
-    priority: 'medium',
-    dueDate: getRelativeDate(0), // Today
-    subject: 'Chemistry',
-    completed: false
-  },
-  {
-    id: 'tsk-3',
-    title: 'Email calculus tutor about coordinates homework',
-    priority: 'low',
-    dueDate: getRelativeDate(1), // Tomorrow
-    subject: 'Mathematics',
-    completed: false
-  },
-  {
-    id: 'tsk-4',
-    title: 'Complete integration techniques worksheet',
-    priority: 'high',
-    dueDate: getRelativeDate(-1), // Yesterday (Overdue!)
-    subject: 'Mathematics',
-    completed: false
-  },
-  {
-    id: 'tsk-5',
-    title: 'Revise graph DFS and BFS implementations',
-    priority: 'medium',
-    dueDate: getRelativeDate(2),
-    subject: 'Computer Science',
-    completed: true
-  },
-  {
-    id: 'tsk-6',
-    title: 'Read organic chemistry reducing agents note',
-    priority: 'low',
-    dueDate: getRelativeDate(4),
-    subject: 'Chemistry',
-    completed: false
-  },
-  {
-    id: 'tsk-7',
-    title: 'Practice vector space dimensions exercises',
-    priority: 'high',
-    dueDate: getRelativeDate(3),
-    subject: 'Mathematics',
-    completed: false
-  }
-];
 
 export default function PlannerShell() {
   const [events, setEvents] = useState([]);
@@ -184,7 +22,6 @@ export default function PlannerShell() {
   const [showEventModal, setShowEventModal] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
 
-  // States for loaders and errors (simulated for testing)
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
 
@@ -192,64 +29,94 @@ export default function PlannerShell() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
 
-  // Load from sessionStorage
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (typeof window !== 'undefined') {
-        try {
-          const cachedEvents = sessionStorage.getItem('studyroom_events');
-          const cachedTasks = sessionStorage.getItem('studyroom_tasks');
-          if (cachedEvents) {
-            setEvents(JSON.parse(cachedEvents));
-          } else {
-            setEvents(DEFAULT_EVENTS);
-            sessionStorage.setItem('studyroom_events', JSON.stringify(DEFAULT_EVENTS));
-          }
-
-          if (cachedTasks) {
-            setTasks(JSON.parse(cachedTasks));
-          } else {
-            setTasks(DEFAULT_TASKS);
-            sessionStorage.setItem('studyroom_tasks', JSON.stringify(DEFAULT_TASKS));
-          }
-        } catch (e) {
-          console.error("Failed to load planner items from session storage", e);
-          setEvents(DEFAULT_EVENTS);
-          setTasks(DEFAULT_TASKS);
-        }
-      }
-      setIsLoading(false);
-    }, 450);
-
-    return () => clearTimeout(timer);
-  }, []);
-
   const triggerToast = (message) => {
     setToastMessage(message);
     setToastOpen(true);
   };
 
-  const updateEventsState = (newEventsList) => {
-    setEvents(newEventsList);
-    if (typeof window !== 'undefined') {
-      try {
-        sessionStorage.setItem('studyroom_events', JSON.stringify(newEventsList));
-      } catch (e) {
-        console.error("Failed to cache events", e);
+  const loadPlannerData = async () => {
+    setIsLoading(true);
+    setHasError(false);
+    try {
+      const year = currentDate instanceof Date && !isNaN(currentDate.getTime()) ? currentDate.getFullYear() : new Date().getFullYear();
+      const month = currentDate instanceof Date && !isNaN(currentDate.getTime()) ? currentDate.getMonth() : new Date().getMonth();
+
+      const [eventsRes, tasksRes] = await Promise.all([
+        getEventsForMonth(year, month),
+        getTasks('all')
+      ]);
+
+      if (eventsRes && eventsRes.success && Array.isArray(eventsRes.events)) {
+        setEvents(eventsRes.events);
+      } else {
+        setEvents([]);
       }
+
+      if (tasksRes && tasksRes.success && Array.isArray(tasksRes.tasks)) {
+        setTasks(tasksRes.tasks);
+      } else {
+        setTasks([]);
+      }
+    } catch (err) {
+      console.error("[PlannerShell] Error loading planner data:", err);
+      setHasError(true);
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const updateTasksState = (newTasksList) => {
-    setTasks(newTasksList);
-    if (typeof window !== 'undefined') {
+  useEffect(() => {
+    loadPlannerData();
+  }, [currentDate instanceof Date ? currentDate.getFullYear() : 0, currentDate instanceof Date ? currentDate.getMonth() : 0]);
+
+  const safeEvents = Array.isArray(events) ? events : [];
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+
+  // ── Calendar grid: real events + task due-date pills ──────────────────────
+  const taskPillsForCalendar = safeTasks
+    .filter(t => t && (t.dueDate || t.due_date) && !t.completed)
+    .map(t => {
+      let d = null;
       try {
-        sessionStorage.setItem('studyroom_tasks', JSON.stringify(newTasksList));
-      } catch (e) {
-        console.error("Failed to cache tasks", e);
-      }
-    }
-  };
+        if (t.dueDate) d = new Date(t.dueDate);
+        else if (t.due_date) d = new Date(t.due_date + 'T00:00:00');
+      } catch (_) {}
+      if (!d || isNaN(d.getTime())) return null;
+      return {
+        id: `task-pill-${t.id}`,
+        title: `📋 ${t.title || 'Task'}`,
+        date: d,
+        startTime: '',
+        endTime: '',
+        type: t.priority === 'high' ? 'exam' : (t.priority === 'medium' ? 'room' : 'personal'),
+        description: `[Task] ${t.subject || 'General'} — ${t.priority || 'medium'} priority`,
+        isTask: true
+      };
+    })
+    .filter(Boolean);
+
+  const combinedEvents = [...safeEvents, ...taskPillsForCalendar];
+
+  // ── Sidebar: real tasks + calendar events (as read-only items) ─────────────
+  const eventsAsSidebarItems = safeEvents.map(e => {
+    let eventDate = null;
+    try {
+      if (e.date) eventDate = new Date(e.date);
+      else if (e.start_time) eventDate = new Date(e.start_time);
+    } catch (_) {}
+    return {
+      id: `evt-task-${e.id}`,
+      title: e.title || 'Event',
+      subject: e.type === 'exam' ? 'Exam' : e.type === 'room' ? 'Study Room' : 'Event',
+      priority: e.type === 'exam' ? 'high' : 'medium',
+      dueDate: eventDate,
+      completed: Boolean(e.completed || e.is_completed),
+      isCalendarEvent: true
+    };
+  });
+
+  // Real tasks first, then calendar events
+  const sidebarTasks = [...safeTasks, ...eventsAsSidebarItems];
 
   // Calendar Period Navigations
   const handleNavigate = (direction) => {
@@ -269,17 +136,33 @@ export default function PlannerShell() {
   };
 
   // Event Operations
-  const handleSaveEvent = (eventData) => {
-    const exists = events.some(e => e.id === eventData.id);
-    let newList;
-    if (exists) {
-      newList = events.map(e => e.id === eventData.id ? eventData : e);
-      triggerToast('Event updated');
+  const handleSaveEvent = async (eventData) => {
+    const isEdit = safeEvents.some(e => e.id === eventData.id);
+    if (isEdit) {
+      setEvents(prev => prev.map(e => e.id === eventData.id ? { ...e, ...eventData } : e));
+      const res = await updateEvent(eventData.id, eventData);
+      if (res.success) {
+        triggerToast('Event updated');
+        if (res.event) {
+          setEvents(prev => prev.map(e => e.id === eventData.id ? res.event : e));
+        }
+      } else {
+        triggerToast('Failed to update event');
+        loadPlannerData();
+      }
     } else {
-      newList = [...events, eventData];
-      triggerToast('New event created');
+      const res = await createEvent(eventData);
+      if (res.success) {
+        triggerToast('New event created');
+        if (res.event) {
+          setEvents(prev => [...prev, res.event]);
+        } else {
+          loadPlannerData();
+        }
+      } else {
+        triggerToast('Failed to create event');
+      }
     }
-    updateEventsState(newList);
     setEditingEvent(null);
   };
 
@@ -288,43 +171,105 @@ export default function PlannerShell() {
     setShowEventModal(true);
   };
 
-  const handleDeleteEvent = (id) => {
-    const newList = events.filter(e => e.id !== id);
-    updateEventsState(newList);
-    triggerToast('Event deleted');
-  };
-
-  // Task Operations
-  const handleAddTask = (task) => {
-    const newList = [...tasks, task];
-    updateTasksState(newList);
-    triggerToast('Task added');
-  };
-
-  const handleUpdateTask = (taskData) => {
-    const newList = tasks.map(t => t.id === taskData.id ? taskData : t);
-    updateTasksState(newList);
-    triggerToast('Task updated');
-  };
-
-  const handleToggleTaskComplete = (id) => {
-    const task = tasks.find(t => t.id === id);
-    if (!task) return;
-    const updated = { ...task, completed: !task.completed };
-    const newList = tasks.map(t => t.id === id ? updated : t);
-    updateTasksState(newList);
-    triggerToast(updated.completed ? 'Task completed!' : 'Task incomplete');
-    if (updated.completed) {
-      recordDailyActivityAction().catch(err => {
-        console.error('Failed to record daily activity for task completion:', err);
-      });
+  const handleDeleteEvent = async (id) => {
+    if (typeof id === 'string' && id.startsWith('task-evt-')) {
+      const realTaskId = id.replace('task-evt-', '');
+      await handleDeleteTask(realTaskId);
+      return;
+    }
+    setEvents(prev => prev.filter(e => e.id !== id));
+    const res = await deleteEvent(id);
+    if (res.success) {
+      triggerToast('Event deleted');
+    } else {
+      triggerToast('Failed to delete event');
+      loadPlannerData();
     }
   };
 
-  const handleDeleteTask = (id) => {
-    const newList = tasks.filter(t => t.id !== id);
-    updateTasksState(newList);
-    triggerToast('Task deleted');
+  // Task Operations
+  const handleAddTask = async (taskData) => {
+    const res = await createTask(taskData);
+    if (res.success) {
+      triggerToast('Task added');
+      if (res.task) {
+        setTasks(prev => [res.task, ...prev]);
+      } else {
+        loadPlannerData();
+      }
+    } else {
+      triggerToast('Failed to add task');
+    }
+  };
+
+  const handleUpdateTask = async (taskData) => {
+    const realId = typeof taskData.id === 'string' && taskData.id.startsWith('evt-task-') 
+      ? taskData.id.replace('evt-task-', '') 
+      : taskData.id;
+
+    if (typeof taskData.id === 'string' && taskData.id.startsWith('evt-task-')) {
+      await updateEvent(realId, { title: taskData.title, date: taskData.dueDate });
+      loadPlannerData();
+      return;
+    }
+
+    setTasks(prev => prev.map(t => t.id === realId ? { ...t, ...taskData } : t));
+    const res = await updateTask(realId, taskData);
+    if (res.success) {
+      triggerToast('Task updated');
+      if (res.task) {
+        setTasks(prev => prev.map(t => t.id === realId ? res.task : t));
+      }
+    } else {
+      triggerToast('Failed to update task');
+      loadPlannerData();
+    }
+  };
+
+  const handleToggleTaskComplete = async (id) => {
+    // If it's a calendar event item in the sidebar, toggle its completed state in events
+    if (typeof id === 'string' && id.startsWith('evt-task-')) {
+      const realEventId = id.replace('evt-task-', '');
+      setEvents(prev => prev.map(e => String(e.id) === String(realEventId) ? { ...e, completed: !e.completed } : e));
+      triggerToast('Event marked completed');
+      return;
+    }
+
+    // Toggle real task completion state immediately in state
+    setTasks(prev => prev.map(t => {
+      if (String(t.id) === String(id)) {
+        return { ...t, completed: !t.completed };
+      }
+      return t;
+    }));
+
+    const targetTask = tasks.find(t => String(t.id) === String(id));
+    const newCompletedState = targetTask ? !targetTask.completed : true;
+
+    triggerToast(newCompletedState ? '✅ Task completed!' : 'Task marked incomplete');
+
+    const res = await updateTask(id, { completed: newCompletedState });
+    if (res.success && res.task) {
+      setTasks(prev => prev.map(t => String(t.id) === String(id) ? res.task : t));
+    }
+  };
+
+  const handleDeleteTask = async (id) => {
+    // If it's a calendar event showing in the sidebar, delete the event instead
+    if (typeof id === 'string' && id.startsWith('evt-task-')) {
+      const realEventId = id.replace('evt-task-', '');
+      await handleDeleteEvent(realEventId);
+      return;
+    }
+
+    setTasks(prev => prev.filter(t => t.id !== id));
+    const res = await deleteTask(id);
+    if (res.success) {
+      triggerToast('Task deleted');
+    } else {
+      triggerToast('Failed to delete task');
+      loadPlannerData();
+    }
   };
 
   // Render Loader/Skeleton view
@@ -373,9 +318,7 @@ export default function PlannerShell() {
         </p>
         <Button
           onClick={() => {
-            setHasError(false);
-            setIsLoading(true);
-            setTimeout(() => setIsLoading(false), 500);
+            loadPlannerData();
           }}
           className="bg-[#B36357] hover:bg-[#C96C5E] text-[#0D0F12] font-semibold text-xs h-9 px-4 rounded-lg flex items-center gap-2"
         >
@@ -409,12 +352,11 @@ export default function PlannerShell() {
             selectedDate={selectedDate}
             onSelectDate={(date) => {
               setSelectedDate(date);
-              // Shift current active month relative if clicking leading/trailing days
-              if (date.getMonth() !== currentDate.getMonth() && viewMode === 'month') {
+              if (date && date.getMonth() !== currentDate.getMonth() && viewMode === 'month') {
                 setCurrentDate(date);
               }
             }}
-            events={events}
+            events={combinedEvents}
             onEditEvent={handleEditEvent}
             onDeleteEvent={handleDeleteEvent}
           />
@@ -423,7 +365,7 @@ export default function PlannerShell() {
 
       {/* Right Column: Sticky To-Do Checklist Rail */}
       <TaskSidebar
-        tasks={tasks}
+        tasks={sidebarTasks}
         onAddTask={handleAddTask}
         onUpdateTask={handleUpdateTask}
         onToggleTaskComplete={handleToggleTaskComplete}

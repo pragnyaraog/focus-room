@@ -40,21 +40,17 @@ export default function TaskRow({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={handleRowClick}
-      onKeyDown={handleKeyDown}
-      className={`group flex items-center justify-between p-3 bg-[#1D1D22] border border-[#2A2D33]/60 rounded-xl hover:border-[#B36357]/40 transition-all duration-150 outline-none select-none cursor-pointer focus-visible:ring-1 focus-visible:ring-[#B36357]
+      className={`group flex items-center justify-between p-3 bg-[#1D1D22] border border-[#2A2D33]/60 rounded-xl hover:border-[#B36357]/40 transition-all duration-150 outline-none select-none
         ${task.completed ? 'opacity-65' : ''}`}
     >
       {/* Checkbox & Details */}
       <div className="flex items-center gap-3 min-w-0 flex-1">
-        {/* Circular Checkbox Button */}
-        <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+        {/* Circular Checkbox */}
+        <div className="shrink-0">
           <button
             type="button"
             onClick={() => onToggleComplete(task.id)}
-            className={`w-4.5 h-4.5 rounded-full border flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]
+            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#B36357] cursor-pointer
               ${task.completed
                 ? 'bg-[#22C55E] border-[#22C55E] text-[#0D0F12]'
                 : 'border-[#2A2D33] hover:border-[#B36357]'
@@ -65,8 +61,14 @@ export default function TaskRow({
           </button>
         </div>
 
-        {/* Task Title & Tags */}
-        <div className="flex flex-col min-w-0">
+        {/* Task Title & Tags (Clicking this opens Edit Modal) */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleRowClick}
+          onKeyDown={handleKeyDown}
+          className="flex flex-col min-w-0 flex-1 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-[#B36357] rounded"
+        >
           <span className={`text-xs font-semibold text-[#FDFDFD] truncate leading-tight transition-all duration-150
             ${task.completed ? 'line-through text-[#737171]' : 'group-hover:text-white'}`}>
             {task.title}
@@ -79,9 +81,8 @@ export default function TaskRow({
             )}
             
             {task.dueDate && (
-              <span className={`text-[9px] font-semibold flex items-center gap-1
+              <span className={`text-[9px] font-semibold
                 ${isOverdue ? 'text-[#C15B4E]' : 'text-[#737171]'}`}>
-                <Calendar className="w-2.5 h-2.5" />
                 {isOverdue ? 'Overdue: ' : ''}{formatDueDate(task.dueDate)}
               </span>
             )}

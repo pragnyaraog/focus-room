@@ -13,10 +13,11 @@ export default function CalendarWeekGrid({
   onEditEvent,
   onDeleteEvent
 }) {
-  const currentDayOfWeek = currentDate.getDay();
+  const activeDate = currentDate instanceof Date && !isNaN(currentDate.getTime()) ? currentDate : new Date();
+  const currentDayOfWeek = activeDate.getDay();
 
   // Find Sunday of the current week
-  const weekStartDate = new Date(currentDate);
+  const weekStartDate = new Date(activeDate);
   weekStartDate.setDate(weekStartDate.getDate() - currentDayOfWeek);
 
   // Generate 7 days
@@ -31,8 +32,11 @@ export default function CalendarWeekGrid({
 
   // Filter events for a day
   const getEventsForDay = (date) => {
+    if (!Array.isArray(events)) return [];
     return events.filter(event => {
+      if (!event || !event.date) return false;
       const eventDate = new Date(event.date);
+      if (isNaN(eventDate.getTime())) return false;
       return (
         eventDate.getDate() === date.getDate() &&
         eventDate.getMonth() === date.getMonth() &&
@@ -42,6 +46,7 @@ export default function CalendarWeekGrid({
   };
 
   const isSameDay = (dateA, dateB) => {
+    if (!dateA || !dateB) return false;
     return (
       dateA.getDate() === dateB.getDate() &&
       dateA.getMonth() === dateB.getMonth() &&
@@ -77,7 +82,7 @@ export default function CalendarWeekGrid({
         })}
       </div>
 
-      {/* Week day cells grid (taller cells) */}
+      {/* Week day cells grid */}
       <div className="flex-1 grid grid-cols-7 bg-[#0D0F12] gap-[1px] border border-[#2A2D33]/40 border-t-0 rounded-b-xl overflow-hidden min-h-[300px] md:min-h-[400px]">
         {cells.map((date, idx) => {
           const isTodayCell = isSameDay(date, today);
@@ -86,7 +91,6 @@ export default function CalendarWeekGrid({
 
           return (
             <div key={idx} className="h-full">
-              {/* Taller cell structure wrapper */}
               <CalendarDayCell
                 date={date}
                 isCurrentMonth={true}

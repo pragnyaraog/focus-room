@@ -1742,6 +1742,7 @@ export default function StudyRoomPage() {
                             flexDirection: 'column',
                             alignItems: msg.isSelf ? 'flex-end' : 'flex-start',
                             gap: 3,
+                            width: '100%',
                             marginTop: isFirstFromSender && idx > 0 ? 6 : 0,
                           }}
                         >
@@ -1763,7 +1764,13 @@ export default function StudyRoomPage() {
                           )}
 
                           {/* Bubble */}
-                          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, flexDirection: msg.isSelf ? 'row-reverse' : 'row' }}>
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            gap: 6,
+                            justifyContent: msg.isSelf ? 'flex-end' : 'flex-start',
+                            width: '100%',
+                          }}>
                             <div style={{
                               background: msg.isSelf
                                 ? 'linear-gradient(135deg, #4F52B8, #6366F1)'
@@ -1772,12 +1779,15 @@ export default function StudyRoomPage() {
                               padding: '9px 14px',
                               borderRadius: msg.isSelf ? '18px 4px 18px 18px' : '4px 18px 18px 18px',
                               fontSize: 13.5,
+                              display: 'inline-block',
                               maxWidth: '82%',
                               lineHeight: 1.5,
                               boxShadow: msg.isSelf
                                 ? '0 2px 12px rgba(99,102,241,0.3)'
                                 : '0 2px 8px rgba(0,0,0,0.15)',
-                              wordBreak: 'break-word',
+                              whiteSpace: 'pre-wrap',
+                              overflowWrap: 'break-word',
+                              wordBreak: 'normal',
                             }}>
                               {msg.text}
                             </div>
@@ -1971,7 +1981,11 @@ export default function StudyRoomPage() {
                           borderRadius: msg.sender === 'You' ? '4px 14px 14px 14px' : '4px 14px 14px 14px',
                           border: msg.sender === 'AI Tutor' ? `1px solid rgba(99,102,241,0.2)` : '1px solid rgba(255,255,255,0.04)',
                           borderLeftColor: msg.sender === 'AI Tutor' ? C.accent : 'transparent',
-                          wordBreak: 'break-word',
+                          width: 'fit-content',
+                          maxWidth: '88%',
+                          whiteSpace: 'pre-wrap',
+                          overflowWrap: 'break-word',
+                          wordBreak: 'normal',
                         }}>
                           {msg.text}
                         </div>
