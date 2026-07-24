@@ -6,7 +6,8 @@ import {
   FileText, BookOpen, Users, Play, Plus,
   Target, CheckCircle2, Circle, Dot
 } from "lucide-react";
-import { user, studySubjects, upcomingSessions, recentNotes } from "../../../components/dashboard/data/dashboard-data";
+import { studySubjects, upcomingSessions, recentNotes } from "../../../components/dashboard/data/dashboard-data";
+import { useAuth } from "@/context/AuthContext";
 
 // ─── Mock live data ────────────────────────────────────────────────────────────
 const liveRooms = [
@@ -454,6 +455,10 @@ function FriendsOnline() {
 
 // Study Progress (compact 2 KPIs)
 function StudyProgress() {
+  const { profile } = useAuth();
+  const streak = profile?.streak || 0;
+  const focusScore = profile?.focus_score || 0;
+
   return (
     <div className="bg-[#1D1D22] border border-[#2A2D33] rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -471,17 +476,17 @@ function StudyProgress() {
         </div>
         <div className="p-2.5 bg-[#0D0F12] rounded-lg">
           <p className="text-[9px] text-[#9E9B9A] mb-1">Streak</p>
-          <p className="text-lg font-bold text-[#FDFDFD]" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>{user.streak}<span className="text-xs font-normal text-[#9E9B9A] ml-0.5">d</span></p>
+          <p className="text-lg font-bold text-[#FDFDFD]" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>{streak}<span className="text-xs font-normal text-[#9E9B9A] ml-0.5">d</span></p>
           <p className="text-[9px] text-[#22C55E] mt-0.5">Personal best</p>
         </div>
       </div>
       <div className="space-y-1.5 pt-0.5">
         <div className="flex items-center justify-between text-[10px]">
           <span className="flex items-center gap-1.5 text-[#9E9B9A]"><Flame className="w-3 h-3 text-[#22C55E]" /> Focus score</span>
-          <span className="font-semibold text-[#FDFDFD]">{user.focusScore}/100</span>
+          <span className="font-semibold text-[#FDFDFD]">{focusScore}/100</span>
         </div>
         <div className="h-1 bg-[#0D0F12] rounded-full overflow-hidden">
-          <div className="h-full bg-[#B36357] rounded-full" style={{ width: `${user.focusScore}%` }} />
+          <div className="h-full bg-[#B36357] rounded-full" style={{ width: `${focusScore}%` }} />
         </div>
       </div>
     </div>
@@ -509,8 +514,10 @@ function LiveBadge() {
 
 // ─── Page ──────────────────────────────────────────────────────────────────────
 export default function DashboardPage() {
+  const { profile } = useAuth();
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const firstName = profile?.full_name ? profile.full_name.split(' ')[0] : 'User';
 
   return (
     <div className="text-[#FDFDFD] min-h-full">
@@ -521,7 +528,7 @@ export default function DashboardPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#FDFDFD]"
               style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-              {greeting}, {user.firstName}
+              {greeting}, {firstName}
             </h1>
             <div className="flex items-center gap-4 mt-2">
               <LiveBadge />

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Flame } from 'lucide-react';
 
-export default function DashboardHeader({ name = "Aarav", streakCount = 12 }) {
+export default function DashboardHeader({ name = "User", streakCount = 12 }) {
   // Hardcoded date as requested for UI consistency/inspiration
   const formattedDate = "Thursday, July 16";
 

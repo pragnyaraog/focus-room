@@ -1,16 +1,26 @@
 'use client';
 
 import React from 'react';
-import { Users, Mic, MicOff, Video, VideoOff, Hand, Star } from 'lucide-react';
-
-const mockParticipants = [
-  { id: 'self', name: 'Aarav Mehta', initials: 'AM', isMuted: false, isCameraOff: false, handRaised: false, isHost: true, activeSpeaker: false, src: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=64&q=80" },
-  { id: 'p1', name: 'Priya Sharma', initials: 'PS', isMuted: false, isCameraOff: false, handRaised: true, isHost: false, activeSpeaker: true, src: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=64&q=80" },
-  { id: 'p2', name: 'Rohan Desai', initials: 'RD', isMuted: true, isCameraOff: false, handRaised: false, isHost: false, activeSpeaker: false, src: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=64&q=80" },
-  { id: 'p3', name: 'Ananya Iyer', initials: 'AI', isMuted: true, isCameraOff: true, handRaised: false, isHost: false, activeSpeaker: false, src: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=64&q=80" },
-];
+import { Users, Mic, MicOff, Video, VideoOff, Star, Hand } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 
 export default function ParticipantsPanel() {
+  const { profile } = useAuth();
+
+  const mockParticipants = [
+    { 
+      id: 'self', 
+      name: profile?.full_name || 'You', 
+      initials: profile?.full_name ? profile.full_name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'Y',
+      isMuted: false, 
+      isCameraOff: false, 
+      handRaised: false, 
+      isHost: true, 
+      activeSpeaker: false, 
+      src: profile?.avatar_url || '' 
+    }
+  ];
+
   return (
     <div className="w-[200px] shrink-0 h-full bg-[#121826] border-r border-white/[0.06] flex flex-col">
       {/* Header */}

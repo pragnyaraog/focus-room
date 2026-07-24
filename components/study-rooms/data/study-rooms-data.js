@@ -11,7 +11,7 @@ export const dummyRooms = [
     name: 'Advanced Mechanics Grind',
     subject: 'Physics',
     description: 'Working through rotational dynamics and rigid bodies. Join if you know your moment of inertia.',
-    host: { name: 'Aarav M.', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&q=80' },
+    host: { name: 'User', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&q=80' },
     participants: [
       { id: 'p1', avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=64&q=80' },
       { id: 'p2', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=64&q=80' },
