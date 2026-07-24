@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { geminiClient } from "@/lib/gemini/client";
-import { PDFParse } from "pdf-parse";
+import { extractText } from "unpdf";
 
 // ── Diagnostic: log API key presence at module load ──
 console.log(`[documents.js] GEMINI_API_KEY present: ${!!process.env.GEMINI_API_KEY}, length: ${process.env.GEMINI_API_KEY?.length ?? 0}`);
@@ -58,36 +58,19 @@ function chunkText(text, targetSize = 1000, overlap = 100) {
 }
 
 /**
- * Extracts text from a PDF buffer using pdf-parse.
+ * Extracts text from a PDF buffer using unpdf.
  */
 async function extractPdfText(buffer, fileSize = 0, maxPages = 20) {
   const startTime = Date.now();
-  
-  const parser = new PDFParse({ data: buffer });
-  
-  // Get total page count first
-  const info = await parser.getInfo();
-  const pageCount = info.total || 0;
-  
-  // Extract text from the first maxPages
-  const textResult = await parser.getText({ first: maxPages });
-  const text = textResult.text || "";
-  
-  // Clean up references and release worker thread resources
-  await parser.destroy();
-  
+  const { text, totalPages } = await extractText(new Uint8Array(buffer));
   const duration = Date.now() - startTime;
   const heapUsage = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2) + " MB";
-
-  console.log(`[extractPdfText] File Size: ${(fileSize / (1024 * 1024)).toFixed(2)} MB`);
-  console.log(`[extractPdfText] Page Count: ${pageCount}`);
-  console.log(`[extractPdfText] Extracted Text Length: ${text.length} chars`);
-  console.log(`[extractPdfText] Heap Usage: ${heapUsage}`);
-  console.log(`[extractPdfText] Extraction Duration: ${duration} ms`);
-
+  
+  console.log(`[extractPdfText] unpdf processed PDF: pageCount=${totalPages}, extractedLength=${text?.length || 0}, duration=${duration}ms, heapUsage=${heapUsage}`);
+  
   return {
-    text,
-    pageCount
+    text: text || "",
+    pageCount: totalPages || 1,
   };
 }
 
