@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import MainLayout from '../../components/layout/MainLayout';
 import { AuthProvider } from '@/context/AuthContext';
+import { NotificationProvider } from '@/context/NotificationContext';
 import { getProfile } from '@/lib/supabase/queries/profile';
 
 export default async function DashboardLayout({ children }) {
@@ -16,9 +17,11 @@ export default async function DashboardLayout({ children }) {
 
   return (
     <AuthProvider user={user} profile={profile}>
-      <MainLayout>
-        {children}
-      </MainLayout>
+      <NotificationProvider>
+        <MainLayout>
+          {children}
+        </MainLayout>
+      </NotificationProvider>
     </AuthProvider>
   );
 }

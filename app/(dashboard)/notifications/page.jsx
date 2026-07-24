@@ -5,7 +5,8 @@ import { Bell, CheckCheck } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import NotificationList from '@/components/notifications/NotificationList';
-import { MOCK_NOTIFICATIONS } from '@/components/notifications/data';
+import { useNotificationContext } from '@/context/NotificationContext';
+import { useRouter } from 'next/navigation';
 
 const CATEGORIES = [
   { value: 'all', label: 'All' },
@@ -14,35 +15,15 @@ const CATEGORIES = [
 ];
 
 export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState(MOCK_NOTIFICATIONS);
+  const { notifications, unreadCount, markOneRead, markAllRead } = useNotificationContext();
   const [activeTab, setActiveTab] = useState('all');
+  const router = useRouter();
 
-  const unreadCount = useMemo(
-    () => notifications.filter(n => n.unread).length,
-    [notifications]
-  );
-
-  const filteredNotifications = useMemo(() => {
-    if (activeTab === 'all') return notifications;
-    if (activeTab === 'unread') return notifications.filter(n => n.unread);
-    return notifications.filter(n => n.category === activeTab);
-  }, [notifications, activeTab]);
-
-  const markAllRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, unread: false })));
-  };
-
-  const markOneRead = (id) => {
-    setNotifications(prev =>
-      prev.map(n => n.id === id ? { ...n, unread: false } : n)
-    );
-  };
-
-  const handleAction = (id, actionType) => {
-    // Mock action handler — in prod this would call an API
-    console.log(`Action "${actionType}" on notification ${id}`);
-    // Auto-mark as read when actioned
+  const handleAction = (id, actionType, actionUrl) => {
     markOneRead(id);
+    if (actionUrl) {
+      router.push(actionUrl);
+    }
   };
 
   return (

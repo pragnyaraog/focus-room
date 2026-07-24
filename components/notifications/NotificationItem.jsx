@@ -1,16 +1,45 @@
 "use client";
 
 import React from 'react';
-import { Check, X as XIcon } from 'lucide-react';
+import { Check, X as XIcon, Bell, Users, Sparkles, Clock, MessageSquare, AlertTriangle, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useRouter } from 'next/navigation';
+
+const ICON_MAP = {
+  bell: Bell,
+  users: Users,
+  sparkles: Sparkles,
+  clock: Clock,
+  message: MessageSquare,
+  mention: MessageSquare,
+  file: FileText,
+  alert: AlertTriangle,
+};
 
 export default function NotificationItem({ notification, onMarkRead, onAction }) {
-  const Icon = notification.icon;
+  const router = useRouter();
+
+  let Icon = notification.icon;
+  if (!Icon || typeof Icon === 'string') {
+    const key = (notification.iconName || notification.icon || 'bell').toString().toLowerCase();
+    Icon = ICON_MAP[key] || Bell;
+  }
+
   const action = notification.action;
+
+  const handleItemClick = () => {
+    if (notification.unread) {
+      onMarkRead?.(notification.id);
+    }
+    if (notification.action_url) {
+      router.push(notification.action_url);
+    }
+  };
 
   return (
     <div
-      className={`relative flex items-start gap-4 px-5 py-4 transition-colors duration-150 group border-b border-[#2A2D33]/40 last:border-b-0
+      onClick={handleItemClick}
+      className={`relative flex items-start gap-4 px-5 py-4 transition-colors duration-150 group border-b border-[#2A2D33]/40 last:border-b-0 cursor-pointer
         ${notification.unread ? 'bg-white/[0.03]' : 'hover:bg-white/[0.02]'}`}
     >
       {/* Unread dot */}
@@ -21,9 +50,9 @@ export default function NotificationItem({ notification, onMarkRead, onAction })
       {/* Icon */}
       <div
         className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
-        style={{ backgroundColor: `${notification.iconColor}12` }}
+        style={{ backgroundColor: `${notification.iconColor || '#B36357'}12` }}
       >
-        <Icon className="w-4 h-4" style={{ color: notification.iconColor }} />
+        <Icon className="w-4 h-4" style={{ color: notification.iconColor || '#B36357' }} />
       </div>
 
       {/* Content */}
@@ -41,14 +70,20 @@ export default function NotificationItem({ notification, onMarkRead, onAction })
             {action.type === 'accept_decline' ? (
               <>
                 <Button
-                  onClick={(e) => { e.stopPropagation(); onAction?.(notification.id, 'accept'); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAction?.(notification.id, 'accept', notification.action_url);
+                  }}
                   className="h-7 px-3 text-[10px] font-bold bg-[#22C55E]/10 text-[#22C55E] hover:bg-[#22C55E]/20 border border-[#22C55E]/20 rounded-lg"
                 >
                   <Check className="w-3 h-3 mr-1" />
                   Accept
                 </Button>
                 <Button
-                  onClick={(e) => { e.stopPropagation(); onAction?.(notification.id, 'decline'); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAction?.(notification.id, 'decline', notification.action_url);
+                  }}
                   variant="outline"
                   className="h-7 px-3 text-[10px] font-bold text-[#737171] hover:text-red-400 border-[#2A2D33] hover:border-red-500/30 hover:bg-red-500/5 rounded-lg"
                 >
@@ -58,7 +93,10 @@ export default function NotificationItem({ notification, onMarkRead, onAction })
               </>
             ) : action.label ? (
               <Button
-                onClick={(e) => { e.stopPropagation(); onAction?.(notification.id, action.type); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAction?.(notification.id, action.type, notification.action_url);
+                }}
                 variant="outline"
                 className="h-7 px-3 text-[10px] font-bold text-[#9E9B9A] hover:text-[#FDFDFD] border-[#2A2D33] hover:border-[#B36357]/40 hover:bg-[#B36357]/5 rounded-lg"
               >
@@ -76,7 +114,10 @@ export default function NotificationItem({ notification, onMarkRead, onAction })
         </span>
         {notification.unread && (
           <button
-            onClick={(e) => { e.stopPropagation(); onMarkRead?.(notification.id); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onMarkRead?.(notification.id);
+            }}
             className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-[#737171] hover:text-[#22C55E] hover:bg-[#22C55E]/10 transition-all duration-150 outline-none"
             title="Mark as read"
             aria-label="Mark as read"

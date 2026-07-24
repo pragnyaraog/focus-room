@@ -1,13 +1,26 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Bell, BellOff, Check, Sparkles, Users, Clock } from 'lucide-react';
-import { MOCK_NOTIFICATIONS } from '@/components/notifications/data';
+import { Bell, BellOff, Check, Sparkles, Users, Clock, MessageSquare, AlertTriangle, FileText } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useNotificationContext } from '@/context/NotificationContext';
 
-export default function NotificationBell({ unreadCount = 3 }) {
+const ICON_MAP = {
+  bell: Bell,
+  users: Users,
+  sparkles: Sparkles,
+  clock: Clock,
+  message: MessageSquare,
+  mention: MessageSquare,
+  file: FileText,
+  alert: AlertTriangle
+};
+
+export default function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState(MOCK_NOTIFICATIONS);
+  const { notifications, unreadCount, markOneRead, markAllRead } = useNotificationContext();
   const containerRef = useRef(null);
+  const router = useRouter();
 
   // Close on outside click
   useEffect(() => {
@@ -29,12 +42,21 @@ export default function NotificationBell({ unreadCount = 3 }) {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [open]);
 
-  const localUnread = notifications.filter(n => n.unread).length;
-
-  const markAllRead = (e) => {
+  const handleMarkAllRead = (e) => {
     e.stopPropagation();
-    setNotifications(prev => prev.map(n => ({ ...n, unread: false })));
+    markAllRead();
   };
+
+  const handleItemClick = (notif) => {
+    markOneRead(notif.id);
+    setOpen(false);
+    if (notif.action_url) {
+      router.push(notif.action_url);
+    }
+  };
+
+  // Limit display list in dropdown to recent 5 items to keep it clean
+  const dropdownList = notifications.slice(0, 5);
 
   return (
     <div className="relative" ref={containerRef}>
@@ -42,13 +64,13 @@ export default function NotificationBell({ unreadCount = 3 }) {
       <button
         onClick={() => setOpen(v => !v)}
         className="relative p-2 rounded-lg text-[#737171] hover:text-[#FDFDFD] hover:bg-white/[0.04] transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
-        aria-label={`Notifications${localUnread > 0 ? `, ${localUnread} unread` : ''}`}
+        aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
         aria-expanded={open}
       >
         <Bell className="w-4.5 h-4.5" />
-        {localUnread > 0 && (
+        {unreadCount > 0 && (
           <span className="absolute top-1.5 right-1.5 min-w-[14px] h-[14px] flex items-center justify-center rounded-full bg-[#B36357] text-[#0D0F12] text-[8px] font-black leading-none px-0.5 ring-2 ring-[#1D1D22]">
-            {localUnread > 9 ? '9+' : localUnread}
+            {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </button>
@@ -63,9 +85,9 @@ export default function NotificationBell({ unreadCount = 3 }) {
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-[#2A2D33]">
             <h3 className="text-sm font-bold text-[#FDFDFD]">Notifications</h3>
-            {localUnread > 0 && (
+            {unreadCount > 0 && (
               <button
-                onClick={markAllRead}
+                onClick={handleMarkAllRead}
                 className="text-[10px] font-semibold text-[#737171] hover:text-[#B36357] transition-colors outline-none"
               >
                 Mark all as read
@@ -75,17 +97,18 @@ export default function NotificationBell({ unreadCount = 3 }) {
 
           {/* Notification list */}
           <div className="max-h-[340px] overflow-y-auto divide-y divide-[#2A2D33]/40">
-            {notifications.length === 0 ? (
+            {dropdownList.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-10 gap-2 text-[#737171]">
                 <BellOff className="w-6 h-6" />
                 <p className="text-xs font-medium">You're all caught up</p>
               </div>
             ) : (
-              notifications.map(notif => {
-                const Icon = notif.icon;
+              dropdownList.map(notif => {
+                const Icon = ICON_MAP[notif.iconName] || Bell;
                 return (
                   <div
                     key={notif.id}
+                    onClick={() => handleItemClick(notif)}
                     className={`relative flex items-start gap-3 px-4 py-3 transition-colors duration-150 cursor-pointer group
                       ${notif.unread ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}`}
                   >
