@@ -7,7 +7,8 @@ export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const handleJoinClick = () => {
+  const handleJoinClick = (e) => {
+    e.stopPropagation();
     if (room.isPrivate) {
       // Private room — open code modal in parent
       if (onJoinPrivate) onJoinPrivate(room);

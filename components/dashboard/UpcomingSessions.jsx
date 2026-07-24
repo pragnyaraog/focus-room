@@ -17,7 +17,7 @@ export default function UpcomingSessions() {
           <h2 className="text-sm font-semibold text-[#F8FAFC]">Upcoming Sessions</h2>
           <p className="text-[11px] text-[#94A3B8] mt-0.5">Your scheduled study blocks</p>
         </div>
-        <a href="/study-rooms" onClick={e => e.preventDefault()}
+        <a href="/study-rooms"
           className="text-[11px] text-[#94A3B8] hover:text-[#D98372] flex items-center gap-1 transition-colors">
           All rooms <ArrowRight className="w-3 h-3" />
         </a>
@@ -70,7 +70,11 @@ export default function UpcomingSessions() {
                   )}
                 </div>
 
-                <button className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all duration-150
+                <a
+                  href={`/study-rooms/${session.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all duration-150
                   ${session.live
                     ? 'bg-[#D98372] hover:bg-[#c87565] text-white'
                     : 'border border-white/[0.08] text-[#94A3B8] hover:border-white/[0.16] hover:text-[#F8FAFC]'
@@ -78,7 +82,7 @@ export default function UpcomingSessions() {
                 >
                   {session.live ? <Play className="w-3 h-3" /> : null}
                   Join
-                </button>
+                </a>
               </div>
             </div>
           );
