@@ -39,6 +39,7 @@ import {
   sendMessage,
 } from '@/lib/supabase/queries/rooms';
 import { leaveRoom as leaveRoomAction } from '@/app/actions/rooms';
+import { startStudySession, endStudySession } from '@/app/actions/analytics';
 
 
 // ── Design Token Palette (Exact Match to Reference Screenshot) ─────────────────
@@ -632,6 +633,7 @@ export default function StudyRoomPage() {
   // Realtime channel refs
   const msgChannelRef = useRef(null);
   const mbrChannelRef = useRef(null);
+  const studySessionIdRef = useRef(null);
 
   // ── Load Real Room Data & Setup Realtime Subscriptions ──
   useEffect(() => {
@@ -653,6 +655,16 @@ export default function StudyRoomPage() {
             .eq('id', user.id)
             .maybeSingle();
           if (isMounted) setCurrentUserProfile(profile);
+
+          // Start the study session
+          try {
+            const { data: sessionId } = await startStudySession(roomId);
+            if (sessionId) {
+              studySessionIdRef.current = sessionId;
+            }
+          } catch (sessionErr) {
+            console.error('Failed to start study session:', sessionErr);
+          }
         }
 
         // 2. Fetch room details from study_rooms table
@@ -767,6 +779,13 @@ export default function StudyRoomPage() {
       isMounted = false;
       if (msgChannelRef.current) supabase.removeChannel(msgChannelRef.current);
       if (mbrChannelRef.current) supabase.removeChannel(mbrChannelRef.current);
+
+      // End the study session
+      if (studySessionIdRef.current) {
+        endStudySession(studySessionIdRef.current).catch(err => {
+          console.error('Failed to end study session:', err);
+        });
+      }
     };
   }, [roomId]);
 

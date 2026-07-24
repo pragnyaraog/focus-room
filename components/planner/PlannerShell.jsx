@@ -8,6 +8,7 @@ import CreateEventModal from './CreateEventModal';
 import Toast from '@/components/common/Toast';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { recordDailyActivityAction } from '@/app/actions/analytics';
 
 // Helper for generating relative dates
 const getRelativeDate = (offsetDays) => {
@@ -313,6 +314,11 @@ export default function PlannerShell() {
     const newList = tasks.map(t => t.id === id ? updated : t);
     updateTasksState(newList);
     triggerToast(updated.completed ? 'Task completed!' : 'Task incomplete');
+    if (updated.completed) {
+      recordDailyActivityAction().catch(err => {
+        console.error('Failed to record daily activity for task completion:', err);
+      });
+    }
   };
 
   const handleDeleteTask = (id) => {

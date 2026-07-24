@@ -7,7 +7,7 @@ import ActivityTab from './ActivityTab';
 import AnalyticsTab from './AnalyticsTab';
 import AchievementsTab from './AchievementsTab';
 
-export default function ProfileTabs({ isLoading = false }) {
+export default function ProfileTabs({ isLoading = false, profile = null }) {
   if (isLoading) {
     return (
       <div className="mt-8">
@@ -39,11 +39,11 @@ export default function ProfileTabs({ isLoading = false }) {
         </TabsList>
         
         <TabsContent value="overview">
-          <OverviewTab />
+          <OverviewTab profile={profile} />
         </TabsContent>
         
         <TabsContent value="activity">
-          <ActivityTab hasActivity={true} />
+          <ActivityTab />
         </TabsContent>
         
         <TabsContent value="analytics">
