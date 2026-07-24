@@ -32,6 +32,7 @@ export default function MatchList({
   onSelect,
   onChat,
   onInvite,
+  onFollow,
   isLoading = false,
   hasError = false,
   onRetry,
@@ -88,6 +89,7 @@ export default function MatchList({
           onSelect={onSelect}
           onChat={onChat}
           onInvite={onInvite}
+          onFollow={onFollow}
         />
       ))}
     </div>

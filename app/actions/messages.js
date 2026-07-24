@@ -167,6 +167,70 @@ export async function sendMessage(
         };
     }
 
+    // Create notification for recipient room member(s)
+    try {
+        let recipientIds = [];
+
+        // 1. Check room_members for members other than the sender
+        const { data: members } = await dbClient
+            .from("room_members")
+            .select("user_id")
+            .eq("room_id", targetRoomId)
+            .neq("user_id", user?.id || "");
+
+        if (members && members.length > 0) {
+            recipientIds = members.map((m) => m.user_id).filter(Boolean);
+        }
+
+        // 2. Fallback: check study_rooms created_by or ai_matches
+        if (recipientIds.length === 0) {
+            const { data: roomData } = await dbClient
+                .from("study_rooms")
+                .select("created_by")
+                .eq("id", targetRoomId)
+                .maybeSingle();
+
+            if (roomData?.created_by && roomData.created_by !== user?.id) {
+                recipientIds.push(roomData.created_by);
+            }
+        }
+
+        // De-duplicate recipient IDs
+        recipientIds = Array.from(new Set(recipientIds));
+
+        if (recipientIds.length > 0) {
+            let senderName = "A study partner";
+            if (user?.id) {
+                const { data: senderProf } = await dbClient
+                    .from("profiles")
+                    .select("full_name, username")
+                    .eq("id", user.id)
+                    .maybeSingle();
+
+                if (senderProf) {
+                    senderName = senderProf.full_name || senderProf.username || senderName;
+                }
+            }
+
+            const truncatedText = content.trim().length > 60
+                ? `${content.trim().slice(0, 60)}...`
+                : content.trim();
+
+            const notificationsToInsert = recipientIds.map((recId) => ({
+                user_id: recId,
+                type: "new_message",
+                title: `New message from ${senderName}`,
+                message: truncatedText,
+                is_read: false,
+                created_at: new Date().toISOString(),
+            }));
+
+            await dbClient.from("notifications").insert(notificationsToInsert);
+        }
+    } catch (notifErr) {
+        console.warn("[sendMessage] Notification creation warning:", notifErr.message);
+    }
+
     return {
         success: true,
         message: data,
