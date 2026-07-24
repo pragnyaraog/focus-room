@@ -46,7 +46,6 @@ export default function QuickActions() {
             <a
               key={i}
               href={action.href}
-              onClick={e => e.preventDefault()}
               className={`group relative flex flex-col gap-3 p-4 rounded-xl border transition-all duration-150 cursor-pointer
                 ${action.primary
                   ? 'bg-[#D98372] border-[#D98372] hover:bg-[#c87565] hover:border-[#c87565]'
