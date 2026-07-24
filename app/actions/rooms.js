@@ -90,32 +90,90 @@ export async function createRoom(params) {
 // ─── joinRoom ────────────────────────────────────────────────────────────────
 
 /**
- * Inserts a room_members row for the current user.
- * Translates the ROOM_FULL trigger error into a clean object.
- * @returns {{ data: null, error: object | null }}
+ * Inserts a room_members row for the current user after checking authentication
+ * and verifying membership existence.
+ * @returns {{ data: object | null, error: object | null }}
  */
 export async function joinRoom(roomId) {
   const supabase = await createClient();
-  const { user, error: authErr } = await getAuthUser(supabase);
-  if (authErr) return { data: null, error: authErr };
 
-  const { error } = await supabase
+  // 1. Get the authenticated user
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  // 2. If user is null: stop, return authentication error
+  if (userError || !user) {
+    console.error('[joinRoom] Auth error: User is null or unauthenticated.', userError);
+    return {
+      data: null,
+      error: {
+        error: 'not_authenticated',
+        message: 'Authentication required. You must be signed in to join a room.',
+      },
+    };
+  }
+
+  // Temporary console logs for user.id and room.id
+  console.log('=== JOIN ROOM: DEVELOPMENT LOGS ===');
+  console.log('user.id:', user.id);
+  console.log('room.id:', roomId);
+
+  // 3. Check whether the user is already a member
+  const { data: existingMember, error: checkError } = await supabase
     .from('room_members')
-    .insert({ room_id: roomId, user_id: user.id, role: 'member' });
+    .select('*')
+    .eq('room_id', roomId)
+    .eq('user_id', user.id)
+    .maybeSingle();
 
-  if (error) {
-    if (error.message?.startsWith('ROOM_FULL:') || error.details?.startsWith('ROOM_FULL:')) {
+  if (checkError) {
+    console.error('[joinRoom] Error checking existing membership:', checkError);
+    return { data: null, error: { error: 'db_error', message: checkError.message } };
+  }
+
+  // 4. If already a member: do not insert again, return success
+  if (existingMember) {
+    console.log(`[joinRoom] User ${user.id} is already a member of room ${roomId}. Continuing to room.`);
+    console.log('==================================');
+    return { data: { roomId, userId: user.id, alreadyMember: true }, error: null };
+  }
+
+  // 5. Otherwise insert payload
+  const insertPayload = {
+    room_id: roomId,
+    user_id: user.id,
+    role: 'member',
+  };
+
+  console.log('insert payload:', JSON.stringify(insertPayload, null, 2));
+
+  // 6. Wait until the insert succeeds
+  const response = await supabase
+    .from('room_members')
+    .insert(insertPayload);
+
+  console.log('insert response:', JSON.stringify(response, null, 2));
+  console.log('insert error:', JSON.stringify(response.error, null, 2));
+  console.log('==================================');
+
+  if (response.error) {
+    if (
+      response.error.message?.startsWith('ROOM_FULL:') ||
+      response.error.details?.startsWith('ROOM_FULL:')
+    ) {
       return { data: null, error: { error: 'room_full', message: 'This room is full.' } };
     }
-    if (error.code === '23505') {
-      // Already a member — treat as success
-      return { data: null, error: null };
+    if (response.error.code === '23505') {
+      // Primary key / unique constraint collision -> user is already member
+      return { data: { roomId, userId: user.id, alreadyMember: true }, error: null };
     }
-    return { data: null, error: { error: 'db_error', message: error.message } };
+    return { data: null, error: { error: 'db_error', message: response.error.message } };
   }
 
   revalidatePath('/study-rooms');
-  return { data: null, error: null };
+  return { data: { roomId, userId: user.id, alreadyMember: false }, error: null };
 }
 
 // ─── leaveRoom ───────────────────────────────────────────────────────────────

@@ -124,59 +124,77 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
     });
   };
 
-  const handlePublicJoin = (room) => {
-    startTransition(async () => {
-      const { error } = await joinRoom(room.id);
-      if (error && error.error === 'room_full') {
+  const handlePublicJoin = async (room) => {
+    const { error } = await joinRoom(room.id);
+    if (error) {
+      if (error.error === 'not_authenticated') {
+        alert('Authentication error: You must be logged in to join a study room.');
+        return;
+      }
+      if (error.error === 'room_full') {
         alert('This room is full.');
         return;
       }
-      handleJoinSuccess(room);
-      window.open(`/study-rooms/${room.id}`, '_blank');
-    });
+      alert(error.message || 'Failed to join room.');
+      return;
+    }
+
+    handleJoinSuccess(room);
+    window.open(`/study-rooms/${room.id}`, '_blank');
   };
 
-  const handleJoinByCodeSubmit = () => {
+  const handleJoinByCodeSubmit = async () => {
     const cleanedCode = inputCode.trim().toUpperCase();
-    if (!cleanedCode) { setJoinError('Please enter a room code.'); return; }
+    if (!cleanedCode) {
+      setJoinError('Please enter a room code.');
+      return;
+    }
 
     const allRooms = [...publicRooms, ...myRooms];
+    let targetRoom = null;
 
     if (selectedPrivateRoom) {
       const roomCode = selectedPrivateRoom.roomCode || selectedPrivateRoom.room_code || '';
       if (roomCode && roomCode.toUpperCase() === cleanedCode) {
-        setJoinSuccess(`Code verified! Entering "${selectedPrivateRoom.name}"...`);
-        handleJoinSuccess(selectedPrivateRoom);
-        startTransition(async () => { await joinRoom(selectedPrivateRoom.id); });
-        setTimeout(() => {
-          setIsJoinModalOpen(false);
-          setInputCode('');
-          window.open(`/study-rooms/${selectedPrivateRoom.id}`, '_blank');
-        }, 900);
+        targetRoom = selectedPrivateRoom;
       } else {
         setJoinError('Incorrect room code. Please try again.');
+        return;
       }
     } else {
-      const targetRoom = allRooms.find(
+      targetRoom = allRooms.find(
         (r) =>
           ((r.roomCode || r.room_code) &&
             (r.roomCode || r.room_code).toUpperCase() === cleanedCode) ||
           String(r.id).toUpperCase() === cleanedCode
       );
 
-      if (targetRoom) {
-        setJoinSuccess(`Found "${targetRoom.name}" — entering...`);
-        handleJoinSuccess(targetRoom);
-        startTransition(async () => { await joinRoom(targetRoom.id); });
-        setTimeout(() => {
-          setIsJoinModalOpen(false);
-          setInputCode('');
-          window.open(`/study-rooms/${targetRoom.id}`, '_blank');
-        }, 900);
-      } else {
+      if (!targetRoom) {
         setJoinError('No room found with this code. Please check and try again.');
+        return;
       }
     }
+
+    setJoinError('');
+    setJoinSuccess(`Code verified! Joining "${targetRoom.name}"...`);
+
+    const { error } = await joinRoom(targetRoom.id);
+    if (error) {
+      setJoinSuccess('');
+      if (error.error === 'not_authenticated') {
+        setJoinError('Authentication error: You must be logged in to join a room.');
+      } else if (error.error === 'room_full') {
+        setJoinError('This room is full.');
+      } else {
+        setJoinError(error.message || 'Failed to join room.');
+      }
+      return;
+    }
+
+    handleJoinSuccess(targetRoom);
+    setIsJoinModalOpen(false);
+    setInputCode('');
+    window.open(`/study-rooms/${targetRoom.id}`, '_blank');
   };
 
   const renderPageNumbers = () => {
