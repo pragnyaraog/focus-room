@@ -13,8 +13,9 @@ export default function CalendarMonthGrid({
   onEditEvent,
   onDeleteEvent
 }) {
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
+  const activeDate = currentDate instanceof Date && !isNaN(currentDate.getTime()) ? currentDate : new Date();
+  const year = activeDate.getFullYear();
+  const month = activeDate.getMonth();
 
   // First day of month
   const firstDayOfMonth = new Date(year, month, 1);
@@ -36,8 +37,11 @@ export default function CalendarMonthGrid({
 
   // Filter events for a specific day
   const getEventsForDay = (date) => {
+    if (!Array.isArray(events)) return [];
     return events.filter(event => {
+      if (!event || !event.date) return false;
       const eventDate = new Date(event.date);
+      if (isNaN(eventDate.getTime())) return false;
       return (
         eventDate.getDate() === date.getDate() &&
         eventDate.getMonth() === date.getMonth() &&
@@ -47,6 +51,7 @@ export default function CalendarMonthGrid({
   };
 
   const isSameDay = (dateA, dateB) => {
+    if (!dateA || !dateB) return false;
     return (
       dateA.getDate() === dateB.getDate() &&
       dateA.getMonth() === dateB.getMonth() &&
