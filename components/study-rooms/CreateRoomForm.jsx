@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { createRoom } from '@/app/actions/rooms';
 import {
   ArrowLeft,
   Lock,
@@ -117,7 +118,7 @@ export default function CreateRoomForm() {
   const todayStr = new Date().toISOString().split('T')[0];
 
   /* ── Submit ─────────────────────────────────────────────────── */
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -134,50 +135,28 @@ export default function CreateRoomForm() {
 
     setIsSubmitting(true);
 
-    /* Capture current timestamp */
-    const now = new Date();
-    const createdAt = now.toISOString();
-    const createdLabel = `${pad(now.getHours())}:${pad(now.getMinutes())}  ${now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+    const result = await createRoom({
+      name:        name.trim(),
+      description: description.trim(),
+      subject:     resolvedSubject,
+      is_private:  visibility === 'private',
+      max_members: resolvedMax,
+      difficulty,
+      language:    resolvedLanguage,
+      room_code:   roomCode.trim() || undefined,
+    });
 
+    setIsSubmitting(false);
+
+    if (result.error) {
+      setError(result.error.message || 'Could not create the room. Please try again.');
+      return;
+    }
+
+    setIsSuccess(true);
     setTimeout(() => {
-      const code = roomCode.trim() || Math.random().toString(36).slice(2, 8).toUpperCase();
-
-      const newRoom = {
-        id:             `room-${Date.now()}`,
-        name:           name.trim(),
-        subject:        resolvedSubject,
-        description:    description.trim(),
-        host:           { name: 'You (Host)', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&q=80' },
-        participants:   [{ id: 'p-host', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&q=80' }],
-        currentMembers: 1,
-        maxMembers:     resolvedMax,
-        language:       resolvedLanguage,
-        difficulty,
-        isLive,
-        isPrivate:      visibility === 'private',
-        roomCode:       code,
-        timer:          isLive ? '00:00:00' : null,
-        startTime:      isLive ? null : scheduledLabel,
-        createdAt,
-        createdLabel,
-        aiMatch:        Math.floor(Math.random() * 15) + 85,
-      };
-
-      try {
-        const stored  = localStorage.getItem('custom_study_rooms');
-        const existing = stored ? JSON.parse(stored) : [];
-        existing.unshift(newRoom);
-        localStorage.setItem('custom_study_rooms', JSON.stringify(existing));
-        setIsSuccess(true);
-        setTimeout(() => {
-          window.open(`/study-rooms/${newRoom.id}`, '_blank');
-          router.push('/study-rooms');
-        }, 1200);
-      } catch {
-        setError('Could not save the room. Please try again.');
-        setIsSubmitting(false);
-      }
-    }, 800);
+      router.push('/study-rooms');
+    }, 1200);
   };
 
   /* ── Render ─────────────────────────────────────────────────── */

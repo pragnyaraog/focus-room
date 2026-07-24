@@ -1,18 +1,27 @@
-import React from 'react';
+import React, { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Users, Clock, Radio, Sparkles, Bookmark, MoreHorizontal, Calendar, Lock, Globe } from 'lucide-react';
+import { joinRoom } from '@/app/actions/rooms';
 
 export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
   const handleJoinClick = () => {
     if (room.isPrivate) {
       // Private room — open code modal in parent
       if (onJoinPrivate) onJoinPrivate(room);
     } else {
-      // Public room — open room session in a new separate tab & full page
-      if (onJoinSuccess) onJoinSuccess(room);
-      window.open(`/study-rooms/${room.id}`, '_blank');
+      // Public room — call join Server Action then open room
+      startTransition(async () => {
+        const { error } = await joinRoom(room.id);
+        if (error && error.error === 'room_full') {
+          alert('This room is full.');
+          return;
+        }
+        if (onJoinSuccess) onJoinSuccess(room);
+        window.open(`/study-rooms/${room.id}`, '_blank');
+      });
     }
   };
 
@@ -97,7 +106,7 @@ export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
               <img key={p.id} src={p.avatar} alt="participant" className="w-6 h-6 rounded-full border-2 border-surface object-cover" />
             ))}
             <div className="w-6 h-6 rounded-full border-2 border-surface bg-[#2A2D33] flex items-center justify-center text-[9px] font-bold text-ink">
-              +{room.maxMembers - room.currentMembers}
+              +{Math.max(0, room.maxMembers - room.currentMembers)}
             </div>
           </div>
           
@@ -106,9 +115,12 @@ export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
           </button>
           <button
             onClick={handleJoinClick}
-            className="px-4 py-2 text-sm font-medium rounded-lg transition-colors shadow-lg shadow-accent/20 bg-accent hover:bg-accent-hover text-white"
+            disabled={isPending}
+            className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors shadow-lg shadow-accent/20 bg-accent text-white ${
+              isPending ? 'opacity-60 cursor-not-allowed' : 'hover:bg-accent-hover'
+            }`}
           >
-            {room.isPrivate ? 'Enter Code' : 'Join Room'}
+            {isPending ? 'Joining…' : room.isPrivate ? 'Enter Code' : 'Join Room'}
           </button>
         </div>
       </div>

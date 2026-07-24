@@ -1,15 +1,16 @@
 import React from 'react';
 import { Flame, TrendingUp, Target } from 'lucide-react';
-import { user } from './data/dashboard-data';
+import { useAuth } from '@/context/AuthContext';
 
 export default function DashboardHeader() {
+  const { profile } = useAuth();
   const date = new Date().toLocaleDateString("en-US", {
     weekday: "long", month: "long", day: "numeric",
   });
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const firstName = user?.firstName || "Aarav";
-  const streak = user?.streak || 12;
+  const firstName = profile?.full_name ? profile.full_name.split(' ')[0] : "User";
+  const streak = profile?.streak || 0;
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-5">

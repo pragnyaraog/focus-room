@@ -1,13 +1,3 @@
-export const user = {
-  name: "Aarav Mehta",
-  firstName: "Aarav",
-  email: "aarav@focusroom.ai",
-  initials: "AM",
-  avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=128&q=80",
-  streak: 12,
-  productivityScore: 87,
-  focusScore: 92,
-};
 
 export const quickActions = [
   {

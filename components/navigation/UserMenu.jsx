@@ -11,9 +11,11 @@ import {
     DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu"
 import { User, Settings, LogOut } from "lucide-react"
+import { useAuth } from "@/context/AuthContext"
 
 export default function UserMenu() {
     const router = useRouter()
+    const { profile } = useAuth()
 
     const handleLogout = async () => {
         const supabase = createClient()
@@ -25,8 +27,12 @@ export default function UserMenu() {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger className="focus:outline-none group">
-                <div className="w-9 h-9 rounded-full bg-brand-violet/10 border border-brand-violet/20 group-hover:border-brand-violet/45 transition-colors flex items-center justify-center cursor-pointer select-none text-[13px] font-semibold text-brand-violet-light">
-                    AK
+                <div className="w-9 h-9 rounded-full bg-brand-violet/10 border border-brand-violet/20 group-hover:border-brand-violet/45 transition-colors flex items-center justify-center cursor-pointer select-none text-[13px] font-semibold text-brand-violet-light overflow-hidden">
+                    {profile?.avatar_url ? (
+                        <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                    ) : (
+                        profile?.full_name ? profile.full_name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() : '?'
+                    )}
                 </div>
             </DropdownMenuTrigger>
 

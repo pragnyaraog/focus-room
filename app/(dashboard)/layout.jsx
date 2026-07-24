@@ -2,6 +2,8 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import MainLayout from '../../components/layout/MainLayout';
+import { AuthProvider } from '@/context/AuthContext';
+import { getProfile } from '@/lib/supabase/queries/profile';
 
 export default async function DashboardLayout({ children }) {
   const supabase = await createClient();
@@ -10,10 +12,14 @@ export default async function DashboardLayout({ children }) {
     redirect("/login");
   }
 
+  const { data: profile } = await getProfile(supabase, user.id);
+
   return (
-    <MainLayout>
-      {children}
-    </MainLayout>
+    <AuthProvider user={user} profile={profile}>
+      <MainLayout>
+        {children}
+      </MainLayout>
+    </AuthProvider>
   );
 }
 

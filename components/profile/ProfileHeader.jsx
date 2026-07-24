@@ -3,8 +3,10 @@
 import React from 'react';
 import { Camera, MessageSquare, Calendar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useRouter } from 'next/navigation';
 
 export default function ProfileHeader({ isOwnProfile = true, isLoading = false, profile = null }) {
+  const router = useRouter();
   if (isLoading) {
     return (
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-8 border-b border-[#2A2D33]">
@@ -20,17 +22,17 @@ export default function ProfileHeader({ isOwnProfile = true, isLoading = false, 
     );
   }
 
-  const fullName = profile?.full_name || 'Aarav Mehta';
+  const fullName = profile?.full_name || '';
   const username = profile?.username ? `@${profile.username}` : '';
-  const bio = profile?.bio || 'Engineering student from Hyderabad, focused on JEE Advanced. Love physics and collaborative study sessions.';
+  const bio = profile?.bio || '';
   const avatarUrl = profile?.avatar_url;
   const memberSince = profile?.created_at
     ? `Member since ${new Date(profile.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`
-    : 'Member since August 2024';
+    : '';
 
   const initials = fullName
     ? fullName.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()
-    : 'AM';
+    : '?';
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-8 border-b border-[#2A2D33]">
@@ -48,7 +50,10 @@ export default function ProfileHeader({ isOwnProfile = true, isLoading = false, 
             </div>
           )}
           {isOwnProfile && (
-            <div className="absolute bottom-0 right-0 w-8 h-8 flex items-center justify-center rounded-full bg-[#B36357] text-[#0D0F12] border-2 border-[#0D0F12] shadow-md cursor-pointer hover:bg-[#C96C5E] transition-colors">
+            <div
+              onClick={() => router.push('/settings')}
+              className="absolute bottom-0 right-0 w-8 h-8 flex items-center justify-center rounded-full bg-[#B36357] text-[#0D0F12] border-2 border-[#0D0F12] shadow-md cursor-pointer hover:bg-[#C96C5E] transition-colors"
+            >
               <Camera className="w-4 h-4" />
             </div>
           )}
@@ -57,19 +62,27 @@ export default function ProfileHeader({ isOwnProfile = true, isLoading = false, 
         <div className="flex flex-col pt-2">
           <h1 className="text-2xl font-bold text-[#FDFDFD] tracking-tight">{fullName}</h1>
           {username && <p className="text-xs text-[#737171] mt-0.5">{username}</p>}
-          <p className="text-sm text-[#9E9B9A] mt-1.5 max-w-md">
-            {bio}
-          </p>
-          <div className="flex items-center justify-center sm:justify-start gap-1.5 mt-3 text-[11px] font-medium text-[#737171]">
-            <Calendar className="w-3.5 h-3.5" />
-            <span>{memberSince}</span>
-          </div>
+          {bio && (
+            <p className="text-sm text-[#9E9B9A] mt-1.5 max-w-md">
+              {bio}
+            </p>
+          )}
+          {memberSince && (
+            <div className="flex items-center justify-center sm:justify-start gap-1.5 mt-3 text-[11px] font-medium text-[#737171]">
+              <Calendar className="w-3.5 h-3.5" />
+              <span>{memberSince}</span>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="flex items-center justify-center sm:justify-end gap-3 mt-4 sm:mt-0">
         {isOwnProfile ? (
-          <Button variant="outline" className="border-[#2A2D33] text-[#FDFDFD] hover:bg-[#2A2D33]/40 h-9 px-4 text-xs font-semibold rounded-lg">
+          <Button
+            onClick={() => router.push('/settings')}
+            variant="outline"
+            className="border-[#2A2D33] text-[#FDFDFD] hover:bg-[#2A2D33]/40 h-9 px-4 text-xs font-semibold rounded-lg"
+          >
             Edit Profile
           </Button>
         ) : (

@@ -40,7 +40,7 @@ export const MOCK_NOTIFICATIONS = [
     icon: MessageCircle,
     iconColor: '#4F46E5',
     title: 'Rahul mentioned you in "Organic Chemistry Study Group"',
-    body: '"@Aarav, could you explain the SN2 mechanism again? I am stuck on the inversion part."',
+    body: '"@User, could you explain the SN2 mechanism again? I am stuck on the inversion part."',
     time: '45m ago',
     unread: true,
     action: { type: 'reply', label: 'Reply' }
