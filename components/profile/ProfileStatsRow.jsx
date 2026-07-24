@@ -1,15 +1,49 @@
 "use client";
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Flame, Clock, Users, TrendingUp } from 'lucide-react';
+import { getDashboardStats } from '@/app/actions/analytics';
+import { getFocusScore } from '@/app/actions/profile-analytics';
 
-export default function ProfileStatsRow({ isLoading = false }) {
+export default function ProfileStatsRow({ isLoading: initialLoading = false }) {
+  const [loading, setLoading] = useState(true);
+  const [statsData, setStatsData] = useState({
+    streak: 0,
+    totalStudyHours: '0.0',
+    totalSessions: 0
+  });
+  const [focusScore, setFocusScore] = useState(null);
+
+  useEffect(() => {
+    async function loadStats() {
+      try {
+        const [{ data }, focusRes] = await Promise.all([
+          getDashboardStats(),
+          getFocusScore(),
+        ]);
+        if (data) {
+          setStatsData(data);
+        }
+        if (focusRes?.data !== undefined) {
+          setFocusScore(focusRes.data);
+        }
+      } catch (e) {
+        console.error('Failed to load profile stats:', e);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadStats();
+  }, []);
+
   const stats = [
-    { label: 'Current Streak', value: '12', sub: 'days', icon: Flame, iconColor: 'text-[#D9A441]' },
-    { label: 'Total Hours', value: '156', sub: 'hrs studied', icon: Clock, iconColor: 'text-[#9E9B9A]' },
-    { label: 'Sessions', value: '42', sub: 'completed', icon: Users, iconColor: 'text-[#9E9B9A]' },
-    { label: 'Avg Focus Score', value: '78%', sub: 'overall', icon: TrendingUp, iconColor: 'text-[#22C55E]' },
+    { label: 'Current Streak', value: String(statsData.streak), sub: 'days', icon: Flame, iconColor: 'text-[#D9A441]' },
+    { label: 'Total Hours', value: String(statsData.totalStudyHours), sub: 'hrs studied', icon: Clock, iconColor: 'text-[#9E9B9A]' },
+    { label: 'Sessions', value: String(statsData.totalSessions), sub: 'completed', icon: Users, iconColor: 'text-[#9E9B9A]' },
+    { label: 'Avg Focus Score', value: focusScore !== null ? `${focusScore}%` : '—', sub: 'overall', icon: TrendingUp, iconColor: 'text-[#22C55E]' },
   ];
+
+  const isLoading = initialLoading || loading;
 
   if (isLoading) {
     return (

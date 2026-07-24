@@ -20,6 +20,9 @@ const TIMEZONES = [
 
 const EXAM_GOALS = ['JEE', 'NEET', 'CAT', 'UPSC', 'AP', 'SAT', 'Other'];
 
+const AVAILABLE_SUBJECTS = ['Physics', 'Chemistry', 'Mathematics', 'Computer Science', 'Biology', 'English'];
+const AVAILABLE_STYLES = ['Quiet focus', 'Discussion-heavy', 'Morning studier', 'Pomodoro 50/10', 'Night owl', 'Visual learner'];
+
 // Empty defaults — never show mock data for a real user
 const INITIAL = {
   name: '',
@@ -30,6 +33,7 @@ const INITIAL = {
   avatar_url: '',
   username: '',
   study_interests: [],
+  study_style: [],
 };
 
 function isDirty(current, initial) {
@@ -46,6 +50,7 @@ function buildFormState(profile, userEmail) {
     avatar_url: profile?.avatar_url || '',
     username: profile?.username || '',
     study_interests: Array.isArray(profile?.study_interests) ? profile.study_interests : [],
+    study_style: Array.isArray(profile?.study_style) ? profile.study_style : [],
   };
 }
 
@@ -116,13 +121,14 @@ export default function ProfileSettingsSection({
     }
 
     // Only update fields that exist in the profiles table:
-    // full_name, username, bio, study_interests, education_level, timezone
+    // full_name, username, bio, study_interests, study_style, education_level, timezone
     const updates = {
       full_name: form.name,
       bio: form.bio,
       timezone: form.timezone,
       education_level: form.examGoal,
       study_interests: Array.isArray(form.study_interests) ? form.study_interests : [],
+      study_style: Array.isArray(form.study_style) ? form.study_style : [],
     };
 
     if (form.username) {
@@ -259,6 +265,68 @@ export default function ProfileSettingsSection({
           >
             {EXAM_GOALS.map(g => <option key={g} value={g}>{g}</option>)}
           </select>
+        </div>
+
+        {/* Subjects */}
+        <div>
+          <label className={labelClass}>Subjects</label>
+          <div className="flex flex-wrap gap-2">
+            {AVAILABLE_SUBJECTS.map(subject => {
+              const isActive = form.study_interests.includes(subject);
+              return (
+                <button
+                  key={subject}
+                  type="button"
+                  onClick={() => {
+                    setForm(f => ({
+                      ...f,
+                      study_interests: isActive
+                        ? f.study_interests.filter(s => s !== subject)
+                        : [...f.study_interests, subject],
+                    }));
+                  }}
+                  className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors duration-150 ${
+                    isActive
+                      ? 'bg-[#B36357]/20 border-[#B36357] text-[#FDFDFD]'
+                      : 'bg-transparent border-[#2A2D33] text-[#737171] hover:border-[#9E9B9A] hover:text-[#9E9B9A]'
+                  }`}
+                >
+                  {subject}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Study Style */}
+        <div>
+          <label className={labelClass}>Study Style</label>
+          <div className="flex flex-wrap gap-2">
+            {AVAILABLE_STYLES.map(style => {
+              const isActive = form.study_style.includes(style);
+              return (
+                <button
+                  key={style}
+                  type="button"
+                  onClick={() => {
+                    setForm(f => ({
+                      ...f,
+                      study_style: isActive
+                        ? f.study_style.filter(s => s !== style)
+                        : [...f.study_style, style],
+                    }));
+                  }}
+                  className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors duration-150 ${
+                    isActive
+                      ? 'bg-[#B36357]/20 border-[#B36357] text-[#FDFDFD]'
+                      : 'bg-transparent border-[#2A2D33] text-[#737171] hover:border-[#9E9B9A] hover:text-[#9E9B9A]'
+                  }`}
+                >
+                  {style}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -12,6 +12,7 @@ import NotificationBell from '@/components/navigation/NotificationBell';
 import UserMenu from '@/components/navigation/UserMenu';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
+import { getStreak } from '@/app/actions/analytics';
 
 const navItems = [
   { name: 'Dashboard',     icon: LayoutDashboard, href: '/dashboard' },
@@ -49,7 +50,20 @@ export default function MainLayout({ children }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [streakCount, setStreakCount] = useState(0);
   const { user, profile } = useAuth();
+
+  useEffect(() => {
+    async function loadStreak() {
+      if (user) {
+        const { data } = await getStreak();
+        if (data) {
+          setStreakCount(data.current_streak || 0);
+        }
+      }
+    }
+    loadStreak();
+  }, [user]);
 
   const isActive = (href) => {
     if (href === '/dashboard' && pathname === '/dashboard') return true;
@@ -185,7 +199,7 @@ export default function MainLayout({ children }) {
 
           {/* ── Right section: Streak · Bell · User ── */}
           <div className="flex items-center gap-3">
-            <StreakIndicator streakCount={12} />
+            <StreakIndicator streakCount={streakCount} />
             <NotificationBell unreadCount={3} />
             <UserMenu />
           </div>

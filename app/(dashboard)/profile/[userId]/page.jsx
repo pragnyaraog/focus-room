@@ -26,7 +26,7 @@ export default async function UserProfilePage({ params }) {
     <div className="w-full max-w-5xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
       <ProfileHeader isOwnProfile={isOwnProfile} profile={profile} />
       <ProfileStatsRow />
-      <ProfileTabs />
+      <ProfileTabs profile={profile} />
     </div>
   );
 }
