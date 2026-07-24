@@ -1,3 +1,22 @@
+/**
+ * AUDIT OF HARDCODED / MOCK DATA IN STUDY ROOM PAGE:
+ * 1. Hardcoded initial chat messages (Priya, You, Rohan discussing SN1 vs SN2 mechanisms).
+ * 2. Hardcoded reactions array ("Rohan reacted 👍 to a message").
+ * 3. Hardcoded room title fallback ("Study Room") instead of fetching real study_rooms record from database.
+ * 4. Hardcoded participants list in People tab ("Aarav (Speaking)", "You", "Priya", "Rohan", "Sneha", "Vikram").
+ * 5. Hardcoded top active speaker tile ("Aarav") and participant grid tiles ("Priya", "Rohan", "Sneha", "Vikram").
+ * 6. Hardcoded session timer counter starting at 2468s (41:08).
+ * 7. Unwired Leave button (did not call leaveRoom query to remove user from room_members or unsubscribe channels).
+ *
+ * FIXES APPLIED:
+ * - Real study_rooms record fetched on load via getRoom(supabase, roomId).
+ * - Current user registered in room_members via joinRoom(supabase, roomId, userId) without creating duplicate rows on reload.
+ * - Real members list loaded via getRoomMembers(supabase, roomId) and updated live via Realtime subscriptions.
+ * - Real chat history loaded via getRoomMessages(supabase, roomId) and updated live via Realtime subscriptions.
+ * - Chat messages inserted via sendMessage(supabase, roomId, userId, content, 'text') with confirmed 'text' enum value.
+ * - Leave button calls leaveRoom(supabase, roomId, userId), unsubscribes Realtime channels, and redirects back to /study-rooms.
+ */
+
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -11,6 +30,15 @@ import {
 } from 'lucide-react';
 import useProfileTimezone from '@/hooks/use-profile-timezone';
 import { currentTimeHHMM } from '@/lib/timezone';
+import { createClient } from '@/lib/supabase/client';
+import {
+  getRoom,
+  joinRoom,
+  leaveRoom,
+  getRoomMembers,
+  getRoomMessages,
+  sendMessage,
+} from '@/lib/supabase/queries/rooms';
 
 // ── Design Token Palette (Exact Match to Reference Screenshot) ─────────────────
 const C = {
@@ -581,29 +609,168 @@ function WhiteboardView() {
   );
 }
 
-// ── Main Study Room Component (100% Pure Frontend Implementation) ──
+// ── Main Study Room Component (End-to-End Wired with Real Supabase Data & Realtime) ──
 export default function StudyRoomPage() {
   const router = useRouter();
   const params = useParams();
   const roomId = params?.roomId || '';
   const containerRef = useRef(null);
   const ianaTz = useProfileTimezone();
+  const supabase = createClient();
 
-  // ── Room Data (loaded from localStorage) ──
+  // ── Supabase & User State ──
+  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUserProfile, setCurrentUserProfile] = useState(null);
   const [roomData, setRoomData] = useState(null);
+  const [roomMembers, setRoomMembers] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [reactions, setReactions] = useState([]);
+  const [roomLoading, setRoomLoading] = useState(true);
+  const [roomError, setRoomError] = useState(null);
+
+  // Realtime channel refs
+  const msgChannelRef = useRef(null);
+  const mbrChannelRef = useRef(null);
+
+  // ── Load Real Room Data & Setup Realtime Subscriptions ──
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('custom_study_rooms');
-      if (stored) {
-        const rooms = JSON.parse(stored);
-        const found = rooms.find((r) => r.id === roomId);
-        if (found) setRoomData(found);
+    if (!roomId) return;
+    let isMounted = true;
+
+    async function initRoom() {
+      try {
+        setRoomLoading(true);
+
+        // 1. Get authenticated user
+        const { data: { user } } = await supabase.auth.getUser();
+        if (isMounted) setCurrentUser(user);
+
+        if (user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', user.id)
+            .maybeSingle();
+          if (isMounted) setCurrentUserProfile(profile);
+        }
+
+        // 2. Fetch room details from study_rooms table
+        const { data: room, error: roomErr } = await getRoom(supabase, roomId);
+        if (roomErr || !room) {
+          if (isMounted) {
+            setRoomError(roomErr?.message || 'Study room not found.');
+            setRoomLoading(false);
+          }
+          return;
+        }
+        if (isMounted) setRoomData(room);
+
+        // 3. Register user as room_members row (prevents duplicates on reload)
+        if (user) {
+          await joinRoom(supabase, roomId, user.id);
+        }
+
+        // 4. Fetch initial members from room_members + profiles
+        const { data: members } = await getRoomMembers(supabase, roomId);
+        if (isMounted && members) setRoomMembers(members);
+
+        // 5. Fetch initial chat messages from room_messages + profiles
+        const { data: messages } = await getRoomMessages(supabase, roomId);
+        if (isMounted && messages) {
+          const formatted = messages.map((m) => ({
+            id: m.id,
+            sender_id: m.sender_id,
+            sender: m.profiles?.full_name || (user && m.sender_id === user.id ? 'You' : 'Member'),
+            avatar: m.profiles?.avatar_url,
+            text: m.content,
+            type: m.type,
+            file_url: m.file_url,
+            time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+            isSelf: user ? m.sender_id === user.id : false,
+          }));
+          setChatMessages(formatted);
+        }
+      } catch (err) {
+        console.error('Error initializing study room:', err);
+        if (isMounted) setRoomError('Failed to load room data.');
+      } finally {
+        if (isMounted) setRoomLoading(false);
       }
-    } catch {}
+    }
+
+    initRoom();
+
+    // 6. Subscribe to Realtime INSERT events on room_messages
+    const msgChannel = supabase
+      .channel(`room_messages:${roomId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'room_messages',
+          filter: `room_id=eq.${roomId}`,
+        },
+        async (payload) => {
+          const newMsg = payload.new;
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('full_name, avatar_url')
+            .eq('id', newMsg.sender_id)
+            .maybeSingle();
+
+          const { data: { user: activeUser } } = await supabase.auth.getUser();
+
+          setChatMessages((prev) => {
+            if (prev.some((m) => m.id === newMsg.id)) return prev;
+            return [
+              ...prev,
+              {
+                id: newMsg.id,
+                sender_id: newMsg.sender_id,
+                sender: profile?.full_name || (activeUser && newMsg.sender_id === activeUser.id ? 'You' : 'Member'),
+                avatar: profile?.avatar_url,
+                text: newMsg.content,
+                type: newMsg.type,
+                file_url: newMsg.file_url,
+                time: new Date(newMsg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+                isSelf: activeUser ? newMsg.sender_id === activeUser.id : false,
+              },
+            ];
+          });
+        }
+      )
+      .subscribe();
+    msgChannelRef.current = msgChannel;
+
+    // 7. Subscribe to Realtime changes on room_members (INSERT, DELETE)
+    const mbrChannel = supabase
+      .channel(`room_members:${roomId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'room_members',
+          filter: `room_id=eq.${roomId}`,
+        },
+        async () => {
+          const { data: updated } = await getRoomMembers(supabase, roomId);
+          if (updated && isMounted) setRoomMembers(updated);
+        }
+      )
+      .subscribe();
+    mbrChannelRef.current = mbrChannel;
+
+    return () => {
+      isMounted = false;
+      if (msgChannelRef.current) supabase.removeChannel(msgChannelRef.current);
+      if (mbrChannelRef.current) supabase.removeChannel(mbrChannelRef.current);
+    };
   }, [roomId]);
 
   const roomName = roomData?.name || 'Study Room';
-  const roomCode = roomData?.roomCode || roomId.toUpperCase().slice(0, 8);
+  const roomCode = roomData?.room_code || roomData?.roomCode || roomId.toUpperCase().slice(0, 8);
   const inviteUrl = typeof window !== 'undefined' ? `${window.location.origin}/study-rooms/${roomId}` : '';
 
   // ── Invite Modal State ──
@@ -628,7 +795,6 @@ export default function StudyRoomPage() {
     };
     enterFullscreen();
 
-    // Listen for fullscreen change (e.g. user presses Escape)
     const onFsChange = () => {
       setIsFullscreen(!!document.fullscreenElement);
     };
@@ -652,8 +818,8 @@ export default function StudyRoomPage() {
     } catch (e) {}
   };
 
-  // ── Session Time Counter (41:08 initial) ──
-  const [seconds, setSeconds] = useState(2468);
+  // ── Session Time Counter (starts at 0) ──
+  const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
@@ -699,7 +865,6 @@ export default function StudyRoomPage() {
     setMediaError('');
     if (!isMicOn) {
       try {
-        // If we already have a camera stream, add audio track to it
         if (localStreamRef.current) {
           const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           audioStream.getAudioTracks().forEach(track => {
@@ -714,7 +879,6 @@ export default function StudyRoomPage() {
         setMediaError('Microphone access denied. Please allow mic permissions.');
       }
     } else {
-      // Stop all audio tracks
       if (localStreamRef.current) {
         localStreamRef.current.getAudioTracks().forEach(track => track.stop());
       }
@@ -731,7 +895,6 @@ export default function StudyRoomPage() {
           video: { width: 1280, height: 720, facingMode: 'user' },
           audio: isMicOn,
         });
-        // Stop any existing video tracks first
         if (localStreamRef.current) {
           localStreamRef.current.getVideoTracks().forEach(track => track.stop());
         }
@@ -742,7 +905,6 @@ export default function StudyRoomPage() {
         setMediaError('Camera access denied. Please allow camera permissions.');
       }
     } else {
-      // Stop video tracks
       if (localStreamRef.current) {
         localStreamRef.current.getVideoTracks().forEach(track => track.stop());
       }
@@ -763,7 +925,6 @@ export default function StudyRoomPage() {
         screenStreamRef.current = stream;
         attachStream(speakerVideoRef, stream);
 
-        // Auto stop when user clicks browser's native 'Stop sharing'
         stream.getVideoTracks()[0].onended = () => {
           setIsScreenSharing(false);
           if (speakerVideoRef.current) speakerVideoRef.current.srcObject = null;
@@ -792,35 +953,8 @@ export default function StudyRoomPage() {
     };
   }, []);
 
-  // ── Chat State ──
+  // ── Chat Input State ──
   const [chatInput, setChatInput] = useState('');
-  const [chatMessages, setChatMessages] = useState([
-    {
-      id: 'm1',
-      sender: 'Priya',
-      isSelf: false,
-      text: 'Can we go over the mechanism again?',
-      time: '41:02',
-    },
-    {
-      id: 'm2',
-      sender: 'You',
-      isSelf: true,
-      text: 'Yep, on the board now 👍',
-      time: '41:05',
-    },
-    {
-      id: 'm3',
-      sender: 'Rohan',
-      isSelf: false,
-      text: 'What about SN1 vs SN2 selectivity?',
-      time: '41:09',
-    },
-  ]);
-
-  const [reactions, setReactions] = useState([
-    { id: 'r1', text: 'Rohan reacted 👍 to a message' },
-  ]);
 
   // ── AI Convo ──
   const [aiInput, setAiInput] = useState('');
@@ -831,17 +965,11 @@ export default function StudyRoomPage() {
       sender: 'AI Tutor',
       text: '👋 Hi! I am your AI Study Partner. Ask me anything about your current topic and I will explain it clearly with examples.',
     },
-    {
-      id: 'ai-1',
-      sender: 'AI Tutor',
-      text: 'SN2 reaction is a bimolecular nucleophilic substitution proceeding with inversion of configuration (Walden Inversion). It prefers primary substrates and strong nucleophiles.',
-    },
   ]);
 
   const AI_SUGGESTIONS = [
-    'Explain SN1 vs SN2',
-    'What is Markovnikov\'s rule?',
-    'How does E1 elimination work?',
+    'Explain key concepts of this topic',
+    'Summarize our session',
     'Give me a practice problem',
   ];
 
@@ -855,29 +983,23 @@ export default function StudyRoomPage() {
     aiEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [aiMessages, isAiTyping]);
 
-  // ── Handlers ──
-  const handleSendChat = () => {
-    if (!chatInput.trim()) return;
-    const timeStr = currentTimeHHMM(ianaTz);
-    setChatMessages((prev) => [
-      ...prev,
-      {
-        id: `m-${Date.now()}`,
-        sender: 'You',
-        isSelf: true,
-        text: chatInput.trim(),
-        time: timeStr,
-      },
-    ]);
+  // ── Real Chat Handler ──
+  const handleSendChat = async () => {
+    if (!chatInput.trim() || !currentUser) return;
+    const content = chatInput.trim();
     setChatInput('');
+
+    const { error } = await sendMessage(supabase, roomId, currentUser.id, content, 'text');
+    if (error) {
+      console.error('Error sending chat message:', error);
+      alert('Failed to send message: ' + (error.message || 'Unknown error'));
+    }
   };
 
   const AI_RESPONSES = [
-    'Great question! In SN2 reactions, the nucleophile attacks the electrophilic carbon from the backside simultaneously as the leaving group departs. This gives a single concerted step with Walden inversion of configuration.',
-    'Markovnikov\'s rule states that when HX adds to an alkene, the hydrogen attaches to the carbon with more hydrogens (the less substituted one), placing X on the more substituted carbon — stabilized by the more stable carbocation intermediate.',
-    'E2 elimination is a concerted anti-periplanar mechanism. It requires a strong base, and the H and leaving group must be anti to each other (180°). Zaitsev\'s rule predicts the more substituted alkene as the major product.',
-    'Here is a practice problem: Starting with (R)-2-bromobutane and NaOH in water, predict the major product and mechanism. Consider the substrate class and nucleophile/base strength to decide between SN1, SN2, E1, or E2.',
-    'The rate-determining step in SN1 is the formation of the carbocation intermediate. Tertiary > secondary > primary carbocations due to hyperconjugation and inductive stabilization. Polar protic solvents stabilize ionic intermediates.',
+    'Great question! Let\'s analyze this topic step by step.',
+    'Here is a clear summary of the core concept to keep in mind.',
+    'Here is a practice problem based on this study room\'s topic.',
   ];
 
   const handleSendAI = (query) => {
@@ -915,10 +1037,15 @@ export default function StudyRoomPage() {
     setTimeout(() => setIsCopied(false), 2500);
   };
 
-  const handleLeave = () => {
-    // Stop all media streams before leaving
-    localStreamRef.current?.getTracks().forEach(t => t.stop());
-    screenStreamRef.current?.getTracks().forEach(t => t.stop());
+  const handleLeave = async () => {
+    if (currentUser) {
+      await leaveRoom(supabase, roomId, currentUser.id);
+    }
+    if (msgChannelRef.current) supabase.removeChannel(msgChannelRef.current);
+    if (mbrChannelRef.current) supabase.removeChannel(mbrChannelRef.current);
+
+    localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    screenStreamRef.current?.getTracks().forEach((t) => t.stop());
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     router.push('/study-rooms');
   };
@@ -1251,7 +1378,7 @@ export default function StudyRoomPage() {
                       Speaking
                     </div>
 
-                    {/* Center Avatar Initial 'A' */}
+                    {/* Center Avatar Initial — derived from host member or current user */}
                     <div style={{
                       width: 96,
                       height: 96,
@@ -1265,7 +1392,11 @@ export default function StudyRoomPage() {
                       fontWeight: 500,
                       color: C.textSecondary,
                     }}>
-                      A
+                      {(() => {
+                        const host = roomMembers.find((m) => m.role === 'host');
+                        const name = host?.profiles?.full_name || currentUserProfile?.full_name || 'You';
+                        return name.charAt(0).toUpperCase();
+                      })()}
                     </div>
                   </>
                 )}
@@ -1307,7 +1438,11 @@ export default function StudyRoomPage() {
                   zIndex: 2,
                 }}>
                   <span style={{ fontSize: 13, fontWeight: 500, color: C.textPrimary }}>
-                    {isScreenSharing ? 'You (Screen)' : 'Aarav'}
+                    {isScreenSharing ? 'You (Screen)' : (() => {
+                      const host = roomMembers.find((m) => m.role === 'host');
+                      if (host && currentUser && host.user_id === currentUser.id) return 'You';
+                      return host?.profiles?.full_name || currentUserProfile?.full_name || 'You';
+                    })()}
                   </span>
                   <div style={{
                     width: 12,
@@ -1318,212 +1453,178 @@ export default function StudyRoomPage() {
                 </div>
               </div>
 
-              {/* ── BOTTOM ROW PARTICIPANT TILES (4 Items) ── */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: 16,
-                height: 128,
-                flexShrink: 0,
-              }}>
+              {/* ── BOTTOM ROW PARTICIPANT TILES (dynamic from roomMembers) ── */}
+              {(() => {
+                const MAX_VISIBLE_TILES = 3; // excluding the 'You' tile
+                const otherMembers = roomMembers.filter((m) => !currentUser || m.user_id !== currentUser.id);
+                const visibleMembers = otherMembers.slice(0, MAX_VISIBLE_TILES);
+                const overflowCount = Math.max(0, otherMembers.length - MAX_VISIBLE_TILES);
+                const totalCols = 1 + visibleMembers.length + (overflowCount > 0 ? 1 : 0);
 
-                {/* Tile 1: 'You' — shows live camera feed */}
-                <div style={{
-                  background: C.tileBg,
-                  borderRadius: 14,
-                  border: `1px solid ${isCamOn ? C.accent : C.tileBorder}`,
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                }}>
-                  {/* Live Camera Feed */}
-                  <video
-                    ref={selfVideoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                      display: isCamOn ? 'block' : 'none',
-                      transform: 'scaleX(-1)', // Mirror selfie view
-                    }}
-                  />
+                return (
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: `repeat(${Math.max(totalCols, 1)}, 1fr)`,
+                    gap: 16,
+                    height: 128,
+                    flexShrink: 0,
+                  }}>
 
-                  {/* Avatar fallback when camera is off */}
-                  {!isCamOn && (
+                    {/* Tile: 'You' — shows live camera feed */}
                     <div style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: '50%',
-                      background: '#232C42',
-                      border: '1px solid rgba(255,255,255,0.08)',
+                      background: C.tileBg,
+                      borderRadius: 14,
+                      border: `1px solid ${isCamOn ? C.accent : C.tileBorder}`,
+                      position: 'relative',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: 16,
-                      fontWeight: 500,
-                      color: C.textSecondary,
+                      overflow: 'hidden',
                     }}>
-                      Y
+                      {/* Live Camera Feed */}
+                      <video
+                        ref={selfVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: isCamOn ? 'block' : 'none',
+                          transform: 'scaleX(-1)',
+                        }}
+                      />
+
+                      {/* Avatar fallback when camera is off */}
+                      {!isCamOn && (
+                        <div style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: '50%',
+                          background: '#232C42',
+                          border: '1px solid rgba(255,255,255,0.08)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 16,
+                          fontWeight: 500,
+                          color: C.textSecondary,
+                        }}>
+                          {(currentUserProfile?.full_name || 'Y').charAt(0).toUpperCase()}
+                        </div>
+                      )}
+
+                      {/* Mic muted indicator */}
+                      {!isMicOn && (
+                        <div style={{
+                          position: 'absolute',
+                          top: 8,
+                          right: 8,
+                          background: 'rgba(239,68,68,0.85)',
+                          borderRadius: 4,
+                          padding: '2px 4px',
+                          display: 'flex',
+                          alignItems: 'center',
+                        }}>
+                          <MicOff size={10} color="#fff" />
+                        </div>
+                      )}
+
+                      <div style={{
+                        position: 'absolute',
+                        bottom: 8,
+                        left: 8,
+                        background: 'rgba(15, 21, 36, 0.85)',
+                        borderRadius: 6,
+                        padding: '3px 8px',
+                        fontSize: 11,
+                        fontWeight: 500,
+                        color: C.textPrimary,
+                      }}>
+                        You
+                      </div>
                     </div>
-                  )}
 
-                  {/* Mic muted indicator */}
-                  {!isMicOn && (
-                    <div style={{
-                      position: 'absolute',
-                      top: 8,
-                      right: 8,
-                      background: 'rgba(239,68,68,0.85)',
-                      borderRadius: 4,
-                      padding: '2px 4px',
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}>
-                      <MicOff size={10} color="#fff" />
-                    </div>
-                  )}
+                    {/* Dynamic tiles for other room members */}
+                    {visibleMembers.map((member) => {
+                      const memberName = member.profiles?.full_name || 'Member';
+                      const initial = memberName.charAt(0).toUpperCase();
+                      return (
+                        <div key={member.id || member.user_id} style={{
+                          background: C.tileBg,
+                          borderRadius: 14,
+                          border: `1px solid ${C.tileBorder}`,
+                          position: 'relative',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          overflow: 'hidden',
+                        }}>
+                          {/* Top-Right Indicator Box */}
+                          <div style={{
+                            position: 'absolute',
+                            top: 8,
+                            right: 8,
+                            width: 12,
+                            height: 12,
+                            borderRadius: 2,
+                            border: '1.5px solid #F59E0B',
+                          }} />
 
-                  <div style={{
-                    position: 'absolute',
-                    bottom: 8,
-                    left: 8,
-                    background: 'rgba(15, 21, 36, 0.85)',
-                    borderRadius: 6,
-                    padding: '3px 8px',
-                    fontSize: 11,
-                    fontWeight: 500,
-                    color: C.textPrimary,
-                  }}>
-                    You
+                          <div style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: '50%',
+                            background: '#232C42',
+                            border: '1px solid rgba(255,255,255,0.08)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 16,
+                            fontWeight: 500,
+                            color: C.textSecondary,
+                          }}>
+                            {initial}
+                          </div>
+                          <div style={{
+                            position: 'absolute',
+                            bottom: 8,
+                            left: 8,
+                            background: 'rgba(15, 21, 36, 0.85)',
+                            borderRadius: 6,
+                            padding: '3px 8px',
+                            fontSize: 11,
+                            fontWeight: 500,
+                            color: C.textPrimary,
+                          }}>
+                            {memberName}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* Overflow tile — only shown when real member count exceeds visible limit */}
+                    {overflowCount > 0 && (
+                      <div style={{
+                        background: 'transparent',
+                        borderRadius: 14,
+                        border: '1.5px dashed rgba(255, 255, 255, 0.12)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: C.textMuted,
+                        fontSize: 13,
+                        fontWeight: 500,
+                      }}>
+                        +{overflowCount} more
+                      </div>
+                    )}
                   </div>
-                </div>
-
-                {/* Tile 2: 'Priya' */}
-                <div style={{
-                  background: C.tileBg,
-                  borderRadius: 14,
-                  border: `1px solid ${C.tileBorder}`,
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                }}>
-                  {/* Top-Right Indicator Box */}
-                  <div style={{
-                    position: 'absolute',
-                    top: 8,
-                    right: 8,
-                    width: 12,
-                    height: 12,
-                    borderRadius: 2,
-                    border: '1.5px solid #F59E0B',
-                  }} />
-
-                  <div style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: '50%',
-                    background: '#232C42',
-                    border: '1px solid rgba(255,255,255,0.08)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 16,
-                    fontWeight: 500,
-                    color: C.textSecondary,
-                  }}>
-                    P
-                  </div>
-                  <div style={{
-                    position: 'absolute',
-                    bottom: 8,
-                    left: 8,
-                    background: 'rgba(15, 21, 36, 0.85)',
-                    borderRadius: 6,
-                    padding: '3px 8px',
-                    fontSize: 11,
-                    fontWeight: 500,
-                    color: C.textPrimary,
-                  }}>
-                    Priya
-                  </div>
-                </div>
-
-                {/* Tile 3: 'Rohan' */}
-                <div style={{
-                  background: C.tileBg,
-                  borderRadius: 14,
-                  border: `1px solid ${C.tileBorder}`,
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                }}>
-                  {/* Top-Right Mic Indicator Box */}
-                  <div style={{
-                    position: 'absolute',
-                    top: 8,
-                    right: 8,
-                    width: 12,
-                    height: 12,
-                    borderRadius: 2,
-                    border: '1.5px solid #EF4444',
-                  }} />
-
-                  <div style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: '50%',
-                    background: '#232C42',
-                    border: '1px solid rgba(255,255,255,0.08)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 16,
-                    fontWeight: 500,
-                    color: C.textSecondary,
-                  }}>
-                    R
-                  </div>
-                  <div style={{
-                    position: 'absolute',
-                    bottom: 8,
-                    left: 8,
-                    background: 'rgba(15, 21, 36, 0.85)',
-                    borderRadius: 6,
-                    padding: '3px 8px',
-                    fontSize: 11,
-                    fontWeight: 500,
-                    color: C.textPrimary,
-                  }}>
-                    Rohan
-                  </div>
-                </div>
-
-                {/* Tile 4: '+2 more' Box with Dashed Border */}
-                <div style={{
-                  background: 'transparent',
-                  borderRadius: 14,
-                  border: '1.5px dashed rgba(255, 255, 255, 0.12)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: C.textMuted,
-                  fontSize: 13,
-                  fontWeight: 500,
-                }}>
-                  +2 more
-                </div>
-              </div>
+                );
+              })()}
             </>
           )}
         </div>
@@ -1951,29 +2052,28 @@ export default function StudyRoomPage() {
               {/* ── 3. PEOPLE TAB ── */}
               {activeTab === 'People' && (
                 <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {[
-                    { name: 'Aarav (Speaking)', role: 'Host', isSpeaking: true },
-                    { name: 'You', role: 'Participant' },
-                    { name: 'Priya', role: 'Participant' },
-                    { name: 'Rohan', role: 'Participant' },
-                    { name: 'Sneha', role: 'Participant' },
-                    { name: 'Vikram', role: 'Participant' },
-                  ].map((p, idx) => (
-                    <div key={idx} style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                      padding: '10px 14px', background: '#151B2C', borderRadius: 10, border: `1px solid ${C.border}`
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#232C42', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600 }}>
-                          {p.name[0]}
+                  {roomMembers.map((member) => {
+                    const isSelf = currentUser && member.user_id === currentUser.id;
+                    const displayName = isSelf ? 'You' : (member.profiles?.full_name || 'Member');
+                    const displayRole = member.role === 'host' ? 'Host' : 'Participant';
+                    const initial = (isSelf ? (currentUserProfile?.full_name || 'Y') : (member.profiles?.full_name || 'M')).charAt(0).toUpperCase();
+                    return (
+                      <div key={member.id || member.user_id} style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        padding: '10px 14px', background: '#151B2C', borderRadius: 10, border: `1px solid ${C.border}`
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#232C42', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600 }}>
+                            {initial}
+                          </div>
+                          <span style={{ fontSize: 13, fontWeight: 500 }}>{displayName}</span>
                         </div>
-                        <span style={{ fontSize: 13, fontWeight: 500 }}>{p.name}</span>
+                        <span style={{ fontSize: 11, color: C.textMuted, background: 'rgba(255,255,255,0.05)', padding: '2px 8px', borderRadius: 6 }}>
+                          {displayRole}
+                        </span>
                       </div>
-                      <span style={{ fontSize: 11, color: C.textMuted, background: 'rgba(255,255,255,0.05)', padding: '2px 8px', borderRadius: 6 }}>
-                        {p.role}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
