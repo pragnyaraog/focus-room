@@ -1,45 +1,38 @@
 'use client';
-import React, { useState } from 'react';
+import React from 'react';
 import { MessageSquare, ChevronRight, ChevronLeft } from 'lucide-react';
 import ChatMessageList from './ChatMessageList';
 import ChatInput from './ChatInput';
-import { useAuth } from '@/context/AuthContext';
+import { useRoomMessages } from '@/lib/hooks/use-room-messages';
 
-export default function ChatPanel({ collapsed, onCollapseToggle, nested = false, messages: externalMessages = null, onSendMessage = null }) {
-  const { profile } = useAuth();
-  const userName = profile?.full_name || 'You';
-  const userInitials = profile?.full_name 
-    ? profile.full_name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()
-    : 'Y';
+export default function ChatPanel({
+  roomId,
+  collapsed,
+  onCollapseToggle,
+  nested = false,
+  messages: externalMessages = null,
+  onSendMessage = null,
+}) {
+  const {
+    messages: hookMessages,
+    loading,
+    error,
+    send: hookSend,
+  } = useRoomMessages(roomId);
 
-  const [internalMessages, setInternalMessages] = useState([]);
-  const messages = externalMessages !== null ? externalMessages : internalMessages;
-
-  const handleSend = (text) => {
-    if (onSendMessage) {
-      onSendMessage(text);
-      return;
-    }
-    const newMsg = {
-      id: Date.now(),
-      senderId: 'self',
-      sender: userName,
-      initials: userInitials,
-      text,
-      timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }),
-      isOwn: true,
-    };
-    setInternalMessages(prev => [...prev, newMsg]);
-  };
+  // Allow callers to inject messages/send externally (e.g. the dashboard page),
+  // otherwise fall back to the live realtime hook
+  const messages = externalMessages !== null ? externalMessages : hookMessages;
+  const send = onSendMessage !== null ? onSendMessage : hookSend;
 
   if (nested) {
     return (
       <div className="flex flex-col h-full bg-transparent overflow-hidden">
         {/* Message list */}
-        <ChatMessageList messages={messages} />
+        <ChatMessageList messages={messages} loading={loading} error={error} />
 
         {/* Input */}
-        <ChatInput onSend={handleSend} />
+        <ChatInput onSend={send} />
       </div>
     );
   }
@@ -57,7 +50,7 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false,
         <div className="w-px h-4 bg-white/[0.06]" />
         <MessageSquare className="w-4 h-4 text-[#94A3B8]" />
         <div className="flex items-center justify-center w-5 h-5 rounded-full bg-[#D98372] text-white text-[8px] font-bold">
-          {messages.length}
+          {messages ? messages.length : 0}
         </div>
       </div>
     );
@@ -81,11 +74,10 @@ export default function ChatPanel({ collapsed, onCollapseToggle, nested = false,
       </div>
 
       {/* Message list */}
-      <ChatMessageList messages={messages} />
+      <ChatMessageList messages={messages} loading={loading} error={error} />
 
       {/* Input */}
-      <ChatInput onSend={handleSend} />
+      <ChatInput onSend={send} />
     </div>
   );
 }
-
