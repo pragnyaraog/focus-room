@@ -8,6 +8,7 @@ import {
 import NoteEditorToolbar from './NoteEditorToolbar';
 import ShareNoteModal from './ShareNoteModal';
 import DeleteNoteConfirm from './DeleteNoteConfirm';
+import SummaryModal from './SummaryModal';
 import Toast from '@/components/common/Toast';
 import {
   DropdownMenu,
@@ -16,6 +17,7 @@ import {
   DropdownMenuItem
 } from '@/components/ui/dropdown-menu';
 import { updateNote, togglePin as togglePinAction } from '@/app/actions/notes';
+import { summarizeNote } from '@/app/actions/summarize';
 
 const subjectOptions = ['Physics', 'Chemistry', 'Mathematics', 'Computer Science'];
 
@@ -36,6 +38,11 @@ export default function NoteEditor({
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  // AI Summary panel state
+  const [showSummaryPanel, setShowSummaryPanel] = useState(false);
+  const [summaryText, setSummaryText] = useState('');
+  const [summaryError, setSummaryError] = useState('');
 
   // Toast state for inline feedback
   const [toastMessage, setToastMessage] = useState('');
@@ -155,23 +162,46 @@ export default function NoteEditor({
     }, 0);
   };
 
-  const handleSummarize = () => {
+  const handleSummarize = async () => {
+    // Guard: don't open empty-note panel
+    if (!content || content.trim().length < 20) {
+      triggerToast('Add some content to your note before summarizing.');
+      return;
+    }
+
+    // Open panel immediately and show loading
     setIsSummarizing(true);
-    setTimeout(() => {
+    setSummaryText('');
+    setSummaryError('');
+    setShowSummaryPanel(true);
+
+    try {
+      const result = await summarizeNote({
+        content,
+        title: title || 'Untitled Note',
+        subject,
+      });
+
+      if (result.success) {
+        setSummaryText(result.summary);
+      } else {
+        setSummaryError(
+          result.error ||
+          'Gemini could not generate a summary. Please try again.'
+        );
+      }
+    } catch (err) {
+      console.error('[NoteEditor] summarize error:', err);
+      setSummaryError(
+        'An unexpected error occurred while summarizing. Please try again.'
+      );
+    } finally {
       setIsSummarizing(false);
-      // Generate a mock AI block
-      const aiSummaryBlock = `---
-✨ **AI SUMMARY**
-*Focus Topic: ${title || 'Untitled Note'} (${subject})*
+    }
+  };
 
-- Core concept summarized automatically based on context notes.
-- Focus on mechanisms, formulas, and critical execution patterns.
-- Study recommendations: Practice 3 intermediate exercises on this topic today.
----
-
-`;
-      setContent((prev) => aiSummaryBlock + prev);
-    }, 800);
+  const handleRetrySummarize = () => {
+    handleSummarize();
   };
 
   const handleRetrySave = async () => {
@@ -428,6 +458,16 @@ export default function NoteEditor({
           }}
         />
       )}
+
+      {/* AI Summary side panel */}
+      <SummaryModal
+        open={showSummaryPanel}
+        onClose={() => setShowSummaryPanel(false)}
+        isLoading={isSummarizing}
+        summary={summaryText}
+        error={summaryError}
+        onRetry={handleRetrySummarize}
+      />
 
       {/* Inline Toast */}
       <Toast

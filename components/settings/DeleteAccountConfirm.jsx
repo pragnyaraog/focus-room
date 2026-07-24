@@ -1,23 +1,35 @@
-"use client";
-
 import React, { useState } from 'react';
 import {
   Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
+import { deleteAccount } from '@/app/actions/security';
 
 const CONFIRM_PHRASE = 'DELETE';
 
 export default function DeleteAccountConfirm({ open, onOpenChange }) {
   const [inputVal, setInputVal] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
 
   const confirmed = inputVal === CONFIRM_PHRASE;
 
-  const handleDelete = () => {
-    console.log('[Settings] Delete account confirmed — mocked, no real deletion.');
-    onOpenChange(false);
-    setInputVal('');
+  const handleDelete = async () => {
+    setDeleting(true);
+    setError('');
+    try {
+      const { error: resErr } = await deleteAccount();
+      if (resErr) {
+        setError(resErr.message || 'Failed to delete account.');
+        setDeleting(false);
+      } else {
+        window.location.href = '/login';
+      }
+    } catch (err) {
+      setError('An error occurred while deleting account.');
+      setDeleting(false);
+    }
   };
 
   return (
