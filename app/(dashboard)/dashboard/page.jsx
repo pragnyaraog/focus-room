@@ -1,60 +1,18 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight, Clock, Flame, Sparkles, Video,
   FileText, BookOpen, Users, Play, Plus,
   Target, CheckCircle2, Circle, Dot
 } from "lucide-react";
-import { studySubjects, upcomingSessions, recentNotes } from "../../../components/dashboard/data/dashboard-data";
 import { useAuth } from "@/context/AuthContext";
-import { getDashboardStats } from "@/app/actions/analytics";
-
-// ─── Mock live data ────────────────────────────────────────────────────────────
-const liveRooms = [
-  {
-    id: 1, name: "Advanced Mechanics Grind",
-    subject: "Physics", count: 6,
-    tags: ["Problem Set", "JEE"],
-    avatars: [
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=40&q=80",
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=40&q=80",
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=40&q=80",
-    ]
-  },
-  {
-    id: 2, name: "Organic Chem Problem Set",
-    subject: "Chemistry", count: 4,
-    tags: ["Reaction Mechanisms"],
-    avatars: [
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=40&q=80",
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=40&q=80",
-    ]
-  },
-  {
-    id: 3, name: "Late Night Calculus",
-    subject: "Mathematics", count: 9,
-    tags: ["Integration", "Series"],
-    avatars: [
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=40&q=80",
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=40&q=80",
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=40&q=80",
-    ]
-  },
-];
-
-const friendsOnline = [
-  { name: "Priya S.",   initials: "PS", subject: "Linear Algebra",    online: true,  src: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=40&q=80" },
-  { name: "Rohan D.",   initials: "RD", subject: "Thermodynamics",    online: true,  src: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=40&q=80" },
-  { name: "Ananya I.",  initials: "AI", subject: "Organic Chemistry", online: true,  src: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=40&q=80" },
-  { name: "Vikram N.",  initials: "VN", subject: "Data Structures",   online: false, src: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=40&q=80" },
-];
-
-const todayGoalItems = [
-  { text: "Complete Thermodynamics Ch.4",  done: true },
-  { text: "Attend Mechanics group session", done: false },
-  { text: "Review 3 Organic Chem doubts",  done: false },
-];
+import { getDashboardData } from "@/app/actions/dashboard";
+import { updateTask } from "@/app/actions/tasks";
+import { updateEvent } from "@/app/actions/calendar";
+import { joinRoom } from "@/app/actions/rooms";
 
 const subjectColorMap = {
   Physics:     "bg-[#B36357]/10 text-[#B36357]",
@@ -75,12 +33,14 @@ function SectionHeader({ title, href, hrefLabel, children }) {
         {children}
         <h2 className="text-sm font-semibold text-[#FDFDFD]">{title}</h2>
       </div>
-      {href && (
-        <a href={href} onClick={e => e.preventDefault()}
-          className="text-[11px] text-[#9E9B9A] hover:text-[#B36357] flex items-center gap-1 transition-colors duration-150">
+      {href ? (
+        <Link
+          href={href}
+          className="text-[11px] text-[#9E9B9A] hover:text-[#B36357] flex items-center gap-1 transition-colors duration-150"
+        >
           {hrefLabel || "See all"} <ArrowRight className="w-3 h-3" />
-        </a>
-      )}
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -96,8 +56,40 @@ function LiveDot({ className = "" }) {
 }
 
 // ─── Resume Last Session ───────────────────────────────────────────────────────
-function ResumeLastSession() {
-  const last = studySubjects[0];
+function ResumeLastSession({ lastSession }) {
+  const router = useRouter();
+
+  // Progress % pending: no topic-completion tracking mechanism exists yet (future phase)
+  if (!lastSession) {
+    return (
+      <div className="flex items-center justify-between px-5 py-4 bg-[#1D1D22] border border-[#2A2D33] rounded-xl">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-[#B36357]/10 flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4 text-[#B36357]" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] font-medium text-[#9E9B9A] uppercase tracking-wider mb-0.5">Last session</p>
+            <p className="text-sm font-semibold text-[#FDFDFD] truncate">No recent study session</p>
+          </div>
+        </div>
+        <button
+          onClick={() => router.push("/study-rooms")}
+          className="flex items-center gap-2 px-4 py-2 bg-[#B36357] hover:bg-[#C96C5E] text-white text-xs font-semibold rounded-lg transition-colors duration-150"
+        >
+          <Play className="w-3.5 h-3.5" /> Start Studying
+        </button>
+      </div>
+    );
+  }
+
+  const handleResume = () => {
+    if (lastSession.roomId) {
+      router.push(`/study-rooms/${lastSession.roomId}`);
+    } else {
+      router.push("/study-rooms");
+    }
+  };
+
   return (
     <div className="flex items-center justify-between px-5 py-4 bg-[#1D1D22] border border-[#2A2D33] rounded-xl group hover:border-[#2A2D33] transition-colors duration-150">
       <div className="flex items-center gap-4 min-w-0">
@@ -105,18 +97,16 @@ function ResumeLastSession() {
           <BookOpen className="w-4 h-4 text-[#B36357]" />
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-medium text-[#9E9B9A] uppercase tracking-wider mb-0.5">Last session · {last.lastStudied}</p>
-          <p className="text-sm font-semibold text-[#FDFDFD] truncate">{last.name}</p>
+          <p className="text-[10px] font-medium text-[#9E9B9A] uppercase tracking-wider mb-0.5">Last session · {lastSession.lastStudied}</p>
+          <p className="text-sm font-semibold text-[#FDFDFD] truncate">{lastSession.name}</p>
         </div>
       </div>
       <div className="flex items-center gap-4 shrink-0">
-        <div className="hidden sm:flex flex-col items-end">
-          <span className="text-xs font-bold text-[#B36357]">{last.progress}%</span>
-          <div className="w-20 h-1 bg-[#0D0F12] rounded-full mt-1 overflow-hidden">
-            <div className="h-full bg-[#B36357] rounded-full" style={{ width: `${last.progress}%` }} />
-          </div>
-        </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-[#B36357] hover:bg-[#C96C5E] text-white text-xs font-semibold rounded-lg transition-colors duration-150">
+        {/* Progress % omitted per Part B item 3 */}
+        <button
+          onClick={handleResume}
+          className="flex items-center gap-2 px-4 py-2 bg-[#B36357] hover:bg-[#C96C5E] text-white text-xs font-semibold rounded-lg transition-colors duration-150"
+        >
           <Play className="w-3.5 h-3.5" /> Resume
         </button>
       </div>
@@ -125,8 +115,15 @@ function ResumeLastSession() {
 }
 
 // ─── Live Study Rooms ──────────────────────────────────────────────────────────
-function LiveStudyRooms() {
-  const totalStudying = liveRooms.reduce((a, r) => a + r.count, 0);
+function LiveStudyRooms({ rooms, totalStudying }) {
+  const router = useRouter();
+
+  const handleJoin = async (e, roomId) => {
+    e.stopPropagation();
+    await joinRoom(roomId);
+    router.push(`/study-rooms/${roomId}`);
+  };
+
   return (
     <section>
       <SectionHeader title="Live Rooms" href="/study-rooms" hrefLabel="Browse all">
@@ -135,115 +132,159 @@ function LiveStudyRooms() {
       </SectionHeader>
 
       <div className="space-y-2">
-        {liveRooms.map(room => (
-          <div
-            key={room.id}
-            className="flex items-center justify-between px-4 py-3.5 bg-[#1D1D22] border border-[#2A2D33] rounded-xl hover:border-[#2A2D33] hover:bg-[#2A2D33]/30 transition-all duration-150 group cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <LiveDot />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-semibold text-[#FDFDFD] truncate">{room.name}</span>
-                  <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${subjectColor(room.subject)}`}>
-                    {room.subject}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 mt-1">
-                  {room.tags.map(t => (
-                    <span key={t} className="text-[9px] text-[#9E9B9A] border border-[#2A2D33] px-1.5 py-0.5 rounded">
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="hidden sm:flex -space-x-2">
-                {room.avatars.slice(0, 3).map((src, i) => (
-                  <img key={i} src={src} alt="" className="w-6 h-6 rounded-full border-2 border-[#1D1D22] object-cover" />
-                ))}
-                {room.count > 3 && (
-                  <div className="w-6 h-6 rounded-full border-2 border-[#1D1D22] bg-[#2A2D33]/30 flex items-center justify-center text-[8px] font-bold text-[#9E9B9A]">
-                    +{room.count - 3}
-                  </div>
-                )}
-              </div>
-              <button
-                onClick={e => e.stopPropagation()}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#22C55E]/10 hover:bg-[#22C55E]/20 border border-[#22C55E]/20 text-[#22C55E] text-[11px] font-semibold rounded-lg transition-all duration-150"
-              >
-                <Play className="w-3 h-3" /> Join
-              </button>
-            </div>
+        {rooms.length === 0 ? (
+          <div className="px-4 py-6 bg-[#1D1D22] border border-[#2A2D33] rounded-xl text-center text-xs text-[#9E9B9A]">
+            No live public study rooms active right now.
           </div>
-        ))}
+        ) : (
+          rooms.map((room) => (
+            <div
+              key={room.id}
+              onClick={() => router.push(`/study-rooms/${room.id}`)}
+              className="flex items-center justify-between px-4 py-3.5 bg-[#1D1D22] border border-[#2A2D33] rounded-xl hover:border-[#2A2D33] hover:bg-[#2A2D33]/30 transition-all duration-150 group cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <LiveDot />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-semibold text-[#FDFDFD] truncate">{room.name}</span>
+                    <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${subjectColor(room.subject)}`}>
+                      {room.subject}
+                    </span>
+                  </div>
+                  {room.tags && room.tags.length > 0 && (
+                    <div className="flex items-center gap-1.5 mt-1">
+                      {room.tags.map((t) => (
+                        <span key={t} className="text-[9px] text-[#9E9B9A] border border-[#2A2D33] px-1.5 py-0.5 rounded">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="hidden sm:flex -space-x-2">
+                  {room.avatars.slice(0, 3).map((src, i) => (
+                    <img key={i} src={src} alt="" className="w-6 h-6 rounded-full border-2 border-[#1D1D22] object-cover" />
+                  ))}
+                  {room.count > 3 && (
+                    <div className="w-6 h-6 rounded-full border-2 border-[#1D1D22] bg-[#2A2D33]/30 flex items-center justify-center text-[8px] font-bold text-[#9E9B9A]">
+                      +{room.count - 3}
+                    </div>
+                  )}
+                </div>
+                <button
+                  onClick={(e) => handleJoin(e, room.id)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#22C55E]/10 hover:bg-[#22C55E]/20 border border-[#22C55E]/20 text-[#22C55E] text-[11px] font-semibold rounded-lg transition-all duration-150"
+                >
+                  <Play className="w-3 h-3" /> Join
+                </button>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </section>
   );
 }
 
 // ─── Continue Studying ─────────────────────────────────────────────────────────
-function ContinueStudying() {
-  const subjects = studySubjects.slice(0, 3);
+function ContinueStudying({ subjects }) {
+  const router = useRouter();
+
+  // Progress % pending: no topic-completion tracking mechanism exists yet (future phase)
   const diffStyle = {
     Hard:   "bg-[#EF4444]/10 text-[#EF4444]",
     Medium: "bg-[#FBBF24]/10 text-[#FBBF24]",
     Easy:   "bg-[#22C55E]/10 text-[#22C55E]",
   };
+
   return (
     <section>
       <SectionHeader title="Continue Studying" href="/notes" hrefLabel="All subjects">
         <BookOpen className="w-3.5 h-3.5 text-[#9E9B9A]" />
       </SectionHeader>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {subjects.map(s => (
-          <div
-            key={s.id}
-            className="flex flex-col gap-3 p-4 bg-[#1D1D22] border border-[#2A2D33] rounded-xl hover:border-[#2A2D33] hover:bg-[#2A2D33]/30 transition-all duration-150 cursor-pointer group"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-xs font-semibold text-[#FDFDFD] leading-snug flex-1">{s.name}</span>
-              <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${diffStyle[s.difficulty]}`}>
-                {s.difficulty}
-              </span>
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[10px]">
-                <span className="text-[#9E9B9A]">{s.progress}% complete</span>
-                <span className="text-[#9E9B9A] flex items-center gap-1"><Clock className="w-2.5 h-2.5" /> {s.lastStudied}</span>
+      {subjects.length === 0 ? (
+        <div className="px-4 py-6 bg-[#1D1D22] border border-[#2A2D33] rounded-xl text-center text-xs text-[#9E9B9A]">
+          No recent subjects. Join a study room or start a session to track your subjects here.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {subjects.map((s) => (
+            <div
+              key={s.id}
+              onClick={() => router.push(s.roomId ? `/study-rooms/${s.roomId}` : "/study-rooms")}
+              className="flex flex-col gap-3 p-4 bg-[#1D1D22] border border-[#2A2D33] rounded-xl hover:border-[#2A2D33] hover:bg-[#2A2D33]/30 transition-all duration-150 cursor-pointer group"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-xs font-semibold text-[#FDFDFD] leading-snug flex-1">{s.name}</span>
+                {s.difficulty && diffStyle[s.difficulty] ? (
+                  <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${diffStyle[s.difficulty]}`}>
+                    {s.difficulty}
+                  </span>
+                ) : null}
               </div>
-              <div className="h-1 bg-[#0D0F12] rounded-full overflow-hidden">
-                <div className="h-full bg-[#B36357] rounded-full transition-all duration-700" style={{ width: `${s.progress}%` }} />
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[10px]">
+                  {/* Progress % omitted per Part B item 3 */}
+                  <span className="text-[#9E9B9A] flex items-center gap-1">
+                    <Clock className="w-2.5 h-2.5" /> {s.lastStudied}
+                  </span>
+                </div>
               </div>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  router.push(s.roomId ? `/study-rooms/${s.roomId}` : "/study-rooms");
+                }}
+                className="text-[10px] font-semibold text-[#B36357] group-hover:text-[#FDFDFD] text-left flex items-center gap-1 transition-colors duration-150"
+              >
+                Continue <ArrowRight className="w-3 h-3" />
+              </button>
             </div>
-            <button className="text-[10px] font-semibold text-[#B36357] group-hover:text-[#FDFDFD] text-left flex items-center gap-1 transition-colors duration-150">
-              Continue <ArrowRight className="w-3 h-3" />
-            </button>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
 // ─── Upcoming Session ──────────────────────────────────────────────────────────
-function UpcomingSession() {
-  const next = upcomingSessions.find(s => !s.live) || upcomingSessions[1];
-  const avatarSrcs = [
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=40&q=80",
-    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=40&q=80",
-    "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=40&q=80",
-  ];
+function UpcomingSession({ next }) {
+  const router = useRouter();
+
+  if (!next) {
+    return (
+      <section>
+        <SectionHeader title="Upcoming Session" href="/calendar" hrefLabel="All sessions">
+          <CalendarIcon className="w-3.5 h-3.5 text-[#9E9B9A]" />
+        </SectionHeader>
+        <div className="px-5 py-4 bg-[#1D1D22] border border-[#2A2D33] rounded-xl text-center text-xs text-[#9E9B9A]">
+          No upcoming scheduled study sessions.
+        </div>
+      </section>
+    );
+  }
+
+  // Reminder mechanism pending: no calendar reminder backend exists yet (future phase)
+  const handleRemindMe = (e) => {
+    e.stopPropagation();
+    // Reminder pending: no-op button per Part A item 8 / Part C
+  };
+
   return (
     <section>
-      <SectionHeader title="Upcoming Session" href="/study-rooms" hrefLabel="All sessions">
-        <Calendar className="w-3.5 h-3.5 text-[#9E9B9A]" />
+      <SectionHeader title="Upcoming Session" href="/calendar" hrefLabel="All sessions">
+        <CalendarIcon className="w-3.5 h-3.5 text-[#9E9B9A]" />
       </SectionHeader>
 
-      <div className="flex items-center justify-between px-5 py-4 bg-[#1D1D22] border border-[#2A2D33] rounded-xl hover:border-[#2A2D33] transition-colors duration-150">
+      <div
+        onClick={() => router.push(next.roomId ? `/study-rooms/${next.roomId}` : "/calendar")}
+        className="flex items-center justify-between px-5 py-4 bg-[#1D1D22] border border-[#2A2D33] rounded-xl hover:border-[#2A2D33] transition-colors duration-150 cursor-pointer"
+      >
         <div className="flex items-center gap-4 min-w-0 flex-1">
           <div className="text-center shrink-0">
             <p className="text-xl font-bold text-[#FDFDFD] font-mono">{next.time}</p>
@@ -261,12 +302,17 @@ function UpcomingSession() {
           </div>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <div className="hidden sm:flex -space-x-2">
-            {avatarSrcs.slice(0, 3).map((src, i) => (
-              <img key={i} src={src} alt="" className="w-6 h-6 rounded-full border-2 border-[#1D1D22] object-cover" />
-            ))}
-          </div>
-          <button className="px-4 py-2 border border-[#2A2D33] hover:border-[#2A2D33] text-[#9E9B9A] hover:text-[#FDFDFD] text-[11px] font-semibold rounded-lg transition-all duration-150">
+          {next.avatars && next.avatars.length > 0 && (
+            <div className="hidden sm:flex -space-x-2">
+              {next.avatars.slice(0, 3).map((src, i) => (
+                <img key={i} src={src} alt="" className="w-6 h-6 rounded-full border-2 border-[#1D1D22] object-cover" />
+              ))}
+            </div>
+          )}
+          <button
+            onClick={handleRemindMe}
+            className="px-4 py-2 border border-[#2A2D33] hover:border-[#2A2D33] text-[#9E9B9A] hover:text-[#FDFDFD] text-[11px] font-semibold rounded-lg transition-all duration-150"
+          >
             Remind me
           </button>
         </div>
@@ -275,8 +321,7 @@ function UpcomingSession() {
   );
 }
 
-// Calendar icon for UpcomingSession section header
-function Calendar(props) {
+function CalendarIcon(props) {
   return (
     <svg {...props} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
@@ -288,51 +333,86 @@ function Calendar(props) {
 }
 
 // ─── Recent Notes ──────────────────────────────────────────────────────────────
-function RecentNotes() {
+function RecentNotes({ notes }) {
+  const router = useRouter();
+
   const noteTypeStyle = {
     PDF:  "bg-[#EF4444]/10 text-[#EF4444]",
     Doc:  "bg-[#9E9B9A]/10 text-[#9E9B9A]",
     Note: "bg-[#FBBF24]/10 text-[#FBBF24]",
   };
+
   return (
     <section>
       <SectionHeader title="Recent Notes" href="/notes" hrefLabel="All notes">
         <FileText className="w-3.5 h-3.5 text-[#9E9B9A]" />
       </SectionHeader>
 
-      <div className="bg-[#1D1D22] border border-[#2A2D33] rounded-xl divide-y divide-white/[0.04] overflow-hidden">
-        {recentNotes.slice(0, 3).map(note => (
-          <div
-            key={note.id}
-            className="flex items-center justify-between px-4 py-3 hover:bg-white/[0.02] transition-colors duration-150 cursor-pointer group"
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${noteTypeStyle[note.type] || noteTypeStyle.Note}`}>
-                {note.type}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-[#FDFDFD] truncate group-hover:text-[#B36357] transition-colors">{note.title}</p>
-                <p className="text-[10px] text-[#9E9B9A] mt-0.5">{note.subject} · {note.edited}</p>
+      {notes.length === 0 ? (
+        <div className="px-4 py-6 bg-[#1D1D22] border border-[#2A2D33] rounded-xl text-center text-xs text-[#9E9B9A]">
+          No notes created yet.
+        </div>
+      ) : (
+        <div className="bg-[#1D1D22] border border-[#2A2D33] rounded-xl divide-y divide-white/[0.04] overflow-hidden">
+          {notes.map((note) => (
+            <div
+              key={note.id}
+              onClick={() => router.push(`/notes/${note.id}`)}
+              className="flex items-center justify-between px-4 py-3 hover:bg-white/[0.02] transition-colors duration-150 cursor-pointer group"
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${noteTypeStyle[note.type] || noteTypeStyle.Note}`}>
+                  {note.type}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-[#FDFDFD] truncate group-hover:text-[#B36357] transition-colors">{note.title}</p>
+                  <p className="text-[10px] text-[#9E9B9A] mt-0.5">{note.subject} · {note.edited}</p>
+                </div>
               </div>
+              <ArrowRight className="w-3.5 h-3.5 text-[#9E9B9A] opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-2" />
             </div>
-            <ArrowRight className="w-3.5 h-3.5 text-[#9E9B9A] opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-2" />
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
 // ─── RIGHT RAIL ───────────────────────────────────────────────────────────────
 
-// Today's Goal
-function TodaysGoal() {
-  const [items, setItems] = useState(todayGoalItems);
-  const doneCount = items.filter(i => i.done).length;
-  const pct = Math.round((doneCount / items.length) * 100);
+// Today's Goal (Sourced directly from calendar events & study tasks scheduled for today)
+function TodaysGoal({ initialTasks, onTaskUpdated }) {
+  const [tasks, setTasks] = useState(initialTasks || []);
 
-  const toggle = (idx) => {
-    setItems(prev => prev.map((item, i) => i === idx ? { ...item, done: !item.done } : item));
+  useEffect(() => {
+    setTasks(initialTasks || []);
+  }, [initialTasks]);
+
+  const doneCount = tasks.filter((t) => t.is_completed || t.completed).length;
+  const pct = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+
+  const toggleTask = async (task, idx) => {
+    const newStatus = !(task.is_completed || task.completed);
+    // Optimistic update
+    setTasks((prev) =>
+      prev.map((t, i) => (i === idx ? { ...t, is_completed: newStatus, completed: newStatus } : t))
+    );
+
+    let res;
+    if (task.isCalendarEvent) {
+      res = await updateEvent(task.id, { is_completed: newStatus });
+    } else {
+      res = await updateTask(task.id, { is_completed: newStatus });
+    }
+
+    if (res && !res.success) {
+      // Revert on error
+      setTasks((prev) =>
+        prev.map((t, i) => (i === idx ? { ...t, is_completed: !newStatus, completed: !newStatus } : t))
+      );
+    } else if (onTaskUpdated) {
+      onTaskUpdated();
+    }
   };
 
   return (
@@ -342,33 +422,56 @@ function TodaysGoal() {
           <Target className="w-3.5 h-3.5 text-[#B36357]" />
           <span className="text-xs font-semibold text-[#FDFDFD]">Today's Goal</span>
         </div>
-        <span className="text-[10px] font-semibold text-[#B36357]">{doneCount}/{items.length}</span>
+        <span className="text-[10px] font-semibold text-[#B36357]">{doneCount}/{tasks.length}</span>
       </div>
       <div className="h-1 bg-[#0D0F12] rounded-full overflow-hidden">
         <div className="h-full bg-[#B36357] rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
       </div>
+
       <div className="space-y-2 pt-0.5">
-        {items.map((item, i) => (
-          <button
-            key={i}
-            onClick={() => toggle(i)}
-            className="w-full flex items-start gap-2.5 text-left group"
-          >
-            {item.done
-              ? <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0 mt-0.5" />
-              : <Circle className="w-4 h-4 text-[#9E9B9A]/40 group-hover:text-[#9E9B9A] shrink-0 mt-0.5 transition-colors" />
-            }
-            <span className={`text-xs leading-snug transition-colors ${item.done ? 'text-[#9E9B9A] line-through' : 'text-[#FDFDFD]'}`}>
-              {item.text}
-            </span>
-          </button>
-        ))}
+        {tasks.length === 0 ? (
+          <div className="text-center py-2 space-y-1">
+            <p className="text-[11px] text-[#9E9B9A]">No goals or sessions scheduled for today in calendar.</p>
+            <Link
+              href="/calendar"
+              className="text-[10px] font-semibold text-[#B36357] hover:underline"
+            >
+              Open Calendar →
+            </Link>
+          </div>
+        ) : (
+          tasks.map((item, i) => {
+            const isDone = Boolean(item.is_completed || item.completed);
+            return (
+              <button
+                key={item.id || i}
+                onClick={() => toggleTask(item, i)}
+                className="w-full flex items-start gap-2.5 text-left group"
+              >
+                {isDone ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0 mt-0.5" />
+                ) : (
+                  <Circle className="w-4 h-4 text-[#9E9B9A]/40 group-hover:text-[#9E9B9A] shrink-0 mt-0.5 transition-colors" />
+                )}
+                <div className="flex-1 min-w-0">
+                  <span className={`text-xs leading-snug block truncate transition-colors ${isDone ? 'text-[#9E9B9A] line-through' : 'text-[#FDFDFD]'}`}>
+                    {item.title}
+                  </span>
+                  {item.subject && (
+                    <span className="text-[9px] text-[#9E9B9A] block mt-0.5">{item.subject}</span>
+                  )}
+                </div>
+              </button>
+            );
+          })
+        )}
       </div>
     </div>
   );
 }
 
 // AI Coach (unified single card)
+// AI Coach pending: needs quiz/scoring feature + AI reasoning layer (future phase)
 function AiCoach() {
   return (
     <div className="bg-[#1D1D22] border border-[#2A2D33] rounded-xl p-4 space-y-4">
@@ -377,35 +480,25 @@ function AiCoach() {
           <Sparkles className="w-3.5 h-3.5 text-[#B36357]" />
           <span className="text-xs font-semibold text-[#FDFDFD]">AI Coach</span>
         </div>
-        <a href="/ai-coach" onClick={e => e.preventDefault()}
-          className="text-[10px] text-[#9E9B9A] hover:text-[#B36357] transition-colors">
+        {/* Full report unlinked: AI Coach feature pending */}
+        <span className="text-[10px] text-[#9E9B9A]/50 cursor-not-allowed">
           Full report →
-        </a>
+        </span>
       </div>
 
-      {/* Primary recommendation */}
-      <div className="p-3 bg-[#0D0F12] border border-[#2A2D33] rounded-lg space-y-1.5">
-        <p className="text-[9px] font-semibold text-[#9E9B9A] uppercase tracking-wider">Study now</p>
-        <p className="text-xs text-[#FDFDFD] leading-relaxed">
-          Start <span className="text-[#B36357] font-semibold">Thermodynamics Ch.4</span> — your 58% quiz score drops further without review before Friday.
+      {/* Honest Empty State for AI Coach */}
+      <div className="p-3 bg-[#0D0F12] border border-[#2A2D33] rounded-lg space-y-1 text-center">
+        <p className="text-xs font-medium text-[#FDFDFD]">AI Coach Insights Pending</p>
+        <p className="text-[10px] text-[#9E9B9A] leading-relaxed">
+          Complete quizzes and study sessions to unlock personalized recommendations.
         </p>
       </div>
 
-      {/* Two signals */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="p-2.5 bg-[#0D0F12] rounded-lg border border-[#2A2D33]">
-          <p className="text-[9px] text-[#9E9B9A] mb-1 font-medium">Weak topic</p>
-          <p className="text-[11px] font-semibold text-[#FBBF24]">SN1 vs SN2</p>
-          <p className="text-[9px] text-[#9E9B9A] mt-0.5">3 open doubts</p>
-        </div>
-        <div className="p-2.5 bg-[#0D0F12] rounded-lg border border-[#2A2D33]">
-          <p className="text-[9px] text-[#9E9B9A] mb-1 font-medium">Peak window</p>
-          <p className="text-[11px] font-semibold text-[#FDFDFD]">9 – 11 AM</p>
-          <p className="text-[9px] text-[#9E9B9A] mt-0.5">22% better focus</p>
-        </div>
-      </div>
-
-      <button className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-[#B36357] hover:bg-[#C96C5E] text-white text-[11px] font-semibold rounded-lg transition-colors duration-150">
+      {/* Start session unlinked: AI Coach feature pending */}
+      <button
+        disabled
+        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-[#B36357]/40 text-white/50 text-[11px] font-semibold rounded-lg cursor-not-allowed"
+      >
         Start session <ArrowRight className="w-3 h-3" />
       </button>
     </div>
@@ -413,8 +506,8 @@ function AiCoach() {
 }
 
 // Friends Online
+// Friends system pending: no friendships table exists yet (future phase)
 function FriendsOnline() {
-  const onlineCount = friendsOnline.filter(f => f.online).length;
   return (
     <div className="bg-[#1D1D22] border border-[#2A2D33] rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -422,87 +515,66 @@ function FriendsOnline() {
           <Users className="w-3.5 h-3.5 text-[#9E9B9A]" />
           <span className="text-xs font-semibold text-[#FDFDFD]">Friends Online</span>
         </div>
-        <span className="text-[10px] font-medium text-[#22C55E]">{onlineCount} active</span>
+        <span className="text-[10px] font-medium text-[#9E9B9A]">0 active</span>
       </div>
 
-      <div className="space-y-2.5">
-        {friendsOnline.map((f, i) => (
-          <div key={i} className="flex items-center justify-between group">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative shrink-0">
-                <img src={f.src} alt={f.name} className="w-7 h-7 rounded-full object-cover border border-[#2A2D33]" />
-                <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-[#1D1D22] ${f.online ? 'bg-[#22C55E]' : 'bg-[#9E9B9A]/40'}`} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[#FDFDFD] truncate">{f.name}</p>
-                <p className="text-[9px] text-[#9E9B9A] truncate">{f.online ? `Studying ${f.subject}` : 'Offline'}</p>
-              </div>
-            </div>
-            {f.online && (
-              <button className="text-[10px] font-medium text-[#9E9B9A] hover:text-[#B36357] border border-[#2A2D33] hover:border-[#B36357]/30 px-2 py-1 rounded-md transition-all duration-150 shrink-0 opacity-0 group-hover:opacity-100">
-                Study
-              </button>
-            )}
-          </div>
-        ))}
+      {/* Honest Empty State for Friends Online */}
+      <div className="py-3 text-center">
+        <p className="text-xs text-[#9E9B9A]">No friends connected yet.</p>
       </div>
 
-      <button className="w-full text-[10px] font-medium text-[#9E9B9A] hover:text-[#FDFDFD] py-1.5 border border-[#2A2D33] hover:border-[#2A2D33] rounded-lg transition-all duration-150 flex items-center justify-center gap-1.5">
-        <Plus className="w-3 h-3" /> Invite friends
+      {/* Invite friends unlinked: Friends system pending */}
+      <button
+        disabled
+        className="w-full text-[10px] font-medium text-[#9E9B9A]/50 py-1.5 border border-[#2A2D33] rounded-lg cursor-not-allowed flex items-center justify-center gap-1.5"
+      >
+        <Plus className="w-3.5 h-3.5" /> Invite friends
       </button>
     </div>
   );
 }
 
 // Study Progress (compact 2 KPIs)
-function StudyProgress() {
-  const { user } = useAuth();
-  const [stats, setStats] = useState({
-    weeklyStudyHours: "0.0",
-    streak: 0,
-    longestStreak: 0
-  });
-
-  useEffect(() => {
-    async function loadStats() {
-      if (user) {
-        const { data } = await getDashboardStats();
-        if (data) {
-          setStats(data);
-        }
-      }
-    }
-    loadStats();
-  }, [user]);
+function StudyProgress({ stats }) {
+  const weeklyHours = stats?.weeklyStudyHours || "0.0";
+  const streak = stats?.streak || 0;
+  const longestStreak = stats?.longestStreak || 0;
+  const focusScore = stats?.focusScore || 0;
 
   return (
     <div className="bg-[#1D1D22] border border-[#2A2D33] rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-[#FDFDFD]">This Week</span>
-        <a href="/analytics" onClick={e => e.preventDefault()}
-          className="text-[10px] text-[#9E9B9A] hover:text-[#B36357] transition-colors">
+        <Link
+          href="/profile"
+          className="text-[10px] text-[#9E9B9A] hover:text-[#B36357] transition-colors"
+        >
           Analytics →
-        </a>
+        </Link>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="p-2.5 bg-[#0D0F12] rounded-lg">
           <p className="text-[9px] text-[#9E9B9A] mb-1">Study hours</p>
-          <p className="text-lg font-bold text-[#FDFDFD]" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>{stats.weeklyStudyHours}<span className="text-xs font-normal text-[#9E9B9A] ml-0.5">h</span></p>
+          <p className="text-lg font-bold text-[#FDFDFD]" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+            {weeklyHours}<span className="text-xs font-normal text-[#9E9B9A] ml-0.5">h</span>
+          </p>
           <p className="text-[9px] text-[#22C55E] mt-0.5">Active</p>
         </div>
         <div className="p-2.5 bg-[#0D0F12] rounded-lg">
           <p className="text-[9px] text-[#9E9B9A] mb-1">Streak</p>
-          <p className="text-lg font-bold text-[#FDFDFD]" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>{stats.streak}<span className="text-xs font-normal text-[#9E9B9A] ml-0.5">d</span></p>
-          <p className="text-[9px] text-[#22C55E] mt-0.5">Best: {stats.longestStreak}d</p>
+          <p className="text-lg font-bold text-[#FDFDFD]" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+            {streak}<span className="text-xs font-normal text-[#9E9B9A] ml-0.5">d</span>
+          </p>
+          <p className="text-[9px] text-[#22C55E] mt-0.5">Best: {longestStreak}d</p>
         </div>
       </div>
       <div className="space-y-1.5 pt-0.5">
         <div className="flex items-center justify-between text-[10px]">
           <span className="flex items-center gap-1.5 text-[#9E9B9A]"><Flame className="w-3 h-3 text-[#22C55E]" /> Focus score</span>
-          <span className="font-semibold text-[#FDFDFD]">0/100</span>
+          <span className="font-semibold text-[#FDFDFD]">{focusScore}/100</span>
         </div>
         <div className="h-1 bg-[#0D0F12] rounded-full overflow-hidden">
-          <div className="h-full bg-[#B36357] rounded-full" style={{ width: `0%` }} />
+          <div className="h-full bg-[#B36357] rounded-full" style={{ width: `${Math.min(focusScore, 100)}%` }} />
         </div>
       </div>
     </div>
@@ -510,19 +582,12 @@ function StudyProgress() {
 }
 
 // ─── Live global badge ─────────────────────────────────────────────────────────
-function LiveBadge() {
-  const [count, setCount] = useState(247);
-  useEffect(() => {
-    const id = setInterval(() => {
-      setCount(c => c + Math.floor(Math.random() * 3) - 1);
-    }, 4000);
-    return () => clearInterval(id);
-  }, []);
+function LiveBadge({ globalCount }) {
   return (
     <div className="flex items-center gap-2">
       <LiveDot />
       <span className="text-[11px] font-medium text-[#9E9B9A]">
-        <span className="text-[#22C55E] font-semibold">{count}</span> students studying globally right now
+        <span className="text-[#22C55E] font-semibold">{globalCount}</span> students studying globally right now
       </span>
     </div>
   );
@@ -531,9 +596,25 @@ function LiveBadge() {
 // ─── Page ──────────────────────────────────────────────────────────────────────
 export default function DashboardPage() {
   const { profile } = useAuth();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const firstName = profile?.full_name ? profile.full_name.split(' ')[0] : 'User';
+  const firstName = profile?.full_name ? profile.full_name.split(' ')[0] : (profile?.username || 'User');
+
+  const loadDashboard = async () => {
+    const res = await getDashboardData();
+    if (res.data) {
+      setData(res.data);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    setLoading(true);
+    loadDashboard();
+  }, []);
 
   return (
     <div className="text-[#FDFDFD] min-h-full">
@@ -547,41 +628,51 @@ export default function DashboardPage() {
               {greeting}, {firstName}
             </h1>
             <div className="flex items-center gap-4 mt-2">
-              <LiveBadge />
+              <LiveBadge globalCount={data?.globalActiveCount || 0} />
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <a href="/study-rooms/new" onClick={e => e.preventDefault()}
-              className="flex items-center gap-2 px-4 py-2 bg-[#B36357] hover:bg-[#C96C5E] text-white text-xs font-semibold rounded-lg transition-colors duration-150">
+            <Link
+              href="/study-rooms/new"
+              className="flex items-center gap-2 px-4 py-2 bg-[#B36357] hover:bg-[#C96C5E] text-white text-xs font-semibold rounded-lg transition-colors duration-150"
+            >
               <Plus className="w-3.5 h-3.5" /> Create Room
-            </a>
-            <a href="/doubt-solver" onClick={e => e.preventDefault()}
-              className="flex items-center gap-2 px-4 py-2 border border-[#2A2D33] hover:border-[#2A2D33] text-[#9E9B9A] hover:text-[#FDFDFD] text-xs font-semibold rounded-lg transition-all duration-150">
+            </Link>
+            <Link
+              href="/doubt-solver"
+              className="flex items-center gap-2 px-4 py-2 border border-[#2A2D33] hover:border-[#2A2D33] text-[#9E9B9A] hover:text-[#FDFDFD] text-xs font-semibold rounded-lg transition-all duration-150"
+            >
               <Sparkles className="w-3.5 h-3.5" /> Ask AI
-            </a>
+            </Link>
           </div>
         </div>
 
         {/* ── Resume last session banner ── */}
-        <ResumeLastSession />
+        <ResumeLastSession lastSession={data?.lastSession} />
 
         {/* ── 70 / 30 workspace split ── */}
         <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-8 items-start">
 
           {/* ── LEFT — 70% ── */}
           <div className="space-y-10 min-w-0">
-            <LiveStudyRooms />
-            <ContinueStudying />
-            <UpcomingSession />
-            <RecentNotes />
+            <LiveStudyRooms
+              rooms={data?.liveRooms || []}
+              totalStudying={data?.liveRooms?.reduce((a, r) => a + r.count, 0) || 0}
+            />
+            <ContinueStudying subjects={data?.continueSubjects || []} />
+            <UpcomingSession next={data?.upcomingSession} />
+            <RecentNotes notes={data?.recentNotes || []} />
           </div>
 
           {/* ── RIGHT RAIL — 30% ── */}
           <div className="space-y-4 xl:sticky xl:top-6">
-            <TodaysGoal />
+            <TodaysGoal
+              initialTasks={data?.todayTasks || []}
+              onTaskUpdated={loadDashboard}
+            />
             <AiCoach />
             <FriendsOnline />
-            <StudyProgress />
+            <StudyProgress stats={data?.weeklyStats} />
           </div>
 
         </div>

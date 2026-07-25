@@ -59,10 +59,15 @@ export default function MatchListItem({ student, isSelected, onSelect, onChat, o
         >
           <button
             onClick={() => onChat(student)}
-            className="flex items-center gap-1.5 rounded-lg border border-[#2A2D33] hover:border-[#3A3D43] px-3 py-2 text-xs font-semibold text-[#FDFDFD] bg-transparent transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
+            className="flex items-center gap-1.5 rounded-lg border border-[#2A2D33] hover:border-[#3A3D43] px-3 py-2 text-xs font-semibold text-[#FDFDFD] bg-transparent transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357] relative"
           >
             <MessageCircle className="h-3.5 w-3.5 text-[#9E9B9A]" />
             Chat
+            {student.msgCount > 0 && (
+              <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#B36357] text-white shrink-0">
+                {student.msgCount}
+              </span>
+            )}
           </button>
           <button
             onClick={() => onInvite(student)}
