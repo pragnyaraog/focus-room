@@ -44,11 +44,11 @@ function chunkText(text, targetSize = 1000, overlap = 100) {
     }
 
     chunks.push(text.substring(start, end).trim());
-    
+
     if (end >= text.length) {
       break;
     }
-    
+
     start = end - overlap;
 
     if (start >= text.length) break;
@@ -62,14 +62,14 @@ function chunkText(text, targetSize = 1000, overlap = 100) {
  */
 async function extractPdfText(buffer, fileSize = 0, maxPages = 20) {
   const startTime = Date.now();
-  const { text, totalPages } = await extractText(new Uint8Array(buffer));
+  const { text, totalPages } = await extractText(new Uint8Array(buffer), { mergePages: true });
   const duration = Date.now() - startTime;
   const heapUsage = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2) + " MB";
-  
+
   console.log(`[extractPdfText] unpdf processed PDF: pageCount=${totalPages}, extractedLength=${text?.length || 0}, duration=${duration}ms, heapUsage=${heapUsage}`);
-  
+
   return {
-    text: text || "",
+    text: Array.isArray(text) ? text.join("\n\n") : (text || ""),
     pageCount: totalPages || 1,
   };
 }
