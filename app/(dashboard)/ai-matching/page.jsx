@@ -51,12 +51,17 @@ export default function AiStudyMatchingPage() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
 
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setToastOpen(true);
+  };
+
   // ── Fetch ALL profiles once ──────────────────────────────────────────────
   const loadMatches = useCallback(async () => {
     setIsLoading(true);
     setHasError(false);
     try {
-      const res = await getMyMatches(); // no filters — returns all profiles
+      const res = await getMyMatches(); // returns all profiles sorted by last interaction
       if (res.error) {
         setHasError(true);
       } else {
@@ -90,7 +95,6 @@ export default function AiStudyMatchingPage() {
     }
 
     if (subject && subject !== 'All Subjects') {
-      // Use includes() so 'Mathematics' matches 'Applied Mathematics' etc.
       result = result.filter((s) =>
         (s.subjects || []).some(
           (sub) =>
@@ -108,12 +112,10 @@ export default function AiStudyMatchingPage() {
     return result;
   }, [allStudents, query, subject, status]);
 
-  // ── Dynamic subject options from real prefs only (no fallback subjects) ──
+  // ── Dynamic subject options from real prefs only ──
   const subjectOptions = useMemo(() => {
     const set = new Set();
     allStudents.forEach((student) => {
-      // Only include subjects if the profile has MORE than the bare fallback
-      // The fallback is ['Physics', 'Mathematics'] — skip if that's all they have
       const subs = student.subjects || [];
       subs.forEach((sub) => {
         if (sub && sub.trim()) set.add(sub.trim());
@@ -174,6 +176,10 @@ export default function AiStudyMatchingPage() {
     }
   };
 
+  const handleMessageSent = useCallback((student) => {
+    loadMatches();
+  }, [loadMatches]);
+
   const handleRetry = () => loadMatches();
 
   const handleQuickSetup = async () => {
@@ -194,86 +200,60 @@ export default function AiStudyMatchingPage() {
     setQuery('');
     setSubject('All Subjects');
     setStatus('All Status');
-    // Also reset custom subject input in MatchingFilters
     if (clearSubjectCustomRef.current) clearSubjectCustomRef.current();
   };
 
-  const showToast = (message) => {
-    setToastMessage(message);
-    setToastOpen(true);
-  };
-
-  const hasActiveFilter =
-    query.trim() !== '' ||
-    subject !== 'All Subjects' ||
-    status !== 'All Status';
-
   return (
-    <div className="min-h-screen bg-transparent text-[#FDFDFD]">
-      <div className="max-w-[1400px] mx-auto px-6 md:px-12 py-10">
-        {/* Header Breadcrumbs & Typography */}
-        <MatchingHeader />
+    <div className="min-h-full bg-[#0D0F12] blueprint-grid text-[#FDFDFD]">
+      <Toast
+        open={toastOpen}
+        onOpenChange={setToastOpen}
+        message={toastMessage}
+      />
 
-        {/* Filters bar */}
-        <MatchingFilters
-          query={query}
-          setQuery={setQuery}
-          subject={subject}
-          setSubject={setSubject}
-          status={status}
-          setStatus={setStatus}
-          subjectOptions={subjectOptions}
-          statusOptions={STATUS_OPTIONS}
-          clearCustomRef={clearSubjectCustomRef}
+      <div className="max-w-[1400px] mx-auto px-4 py-6 md:px-6 md:py-8 space-y-6">
+        <MatchingHeader
+          studentCount={allStudents.length}
+          onGenerate={async () => {
+            setIsGenerating(true);
+            showToast('Refreshed match scores with AI...');
+            await generateMatches();
+            setIsGenerating(false);
+            loadMatches();
+          }}
+          isGenerating={isGenerating}
         />
 
-        {/* Responsive Grid layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8 items-start">
-          {/* Left Column: Matches List */}
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold tracking-wider uppercase text-[#737171] mb-4">
-              {hasActiveFilter
-                ? `SHOWING ${students.length} OF ${allStudents.length} PROFILES`
-                : `ALL STUDY PARTNERS (${allStudents.length})`}
-            </p>
+        <MatchingFilters
+          query={query}
+          onQueryChange={setQuery}
+          subject={subject}
+          onSubjectChange={setSubject}
+          subjectOptions={subjectOptions}
+          status={status}
+          onStatusChange={setStatus}
+          statusOptions={STATUS_OPTIONS}
+          onClearFilters={handleClearFilters}
+          clearSubjectCustomRef={clearSubjectCustomRef}
+        />
 
-            {setupRequired ? (
-              <div className="rounded-xl border-2 border-[#2A2D33] bg-[#1D1D22] p-10 text-center flex flex-col items-center justify-center">
-                <Sparkles className="h-8 w-8 text-[#B36357] mb-3 animate-pulse" />
-                <h3 className="text-base font-bold text-[#FDFDFD] mb-1">
-                  Complete Your Profile to Get Matched
-                </h3>
-                <p className="text-xs text-[#737171] mb-5 max-w-md">
-                  Set your subjects, target exam, and preferred languages so our AI algorithm can
-                  pair you with compatible study partners!
-                </p>
-                <button
-                  onClick={handleQuickSetup}
-                  disabled={isGenerating}
-                  className="rounded-lg bg-[#B36357] hover:bg-[#C96C5E] text-[#0D0F12] text-xs font-bold px-5 py-2.5 transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
-                >
-                  {isGenerating
-                    ? 'Generating Matches...'
-                    : 'Quick Match Setup (Physics, Math, Chemistry)'}
-                </button>
-              </div>
-            ) : (
-              <MatchList
-                students={students}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onChat={handleChat}
-                onInvite={handleInvite}
-                isLoading={isLoading}
-                hasError={hasError}
-                onRetry={handleRetry}
-                onClearFilters={handleClearFilters}
-              />
-            )}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <div className="lg:col-span-2">
+            <MatchList
+              students={students}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onChat={handleChat}
+              onInvite={handleInvite}
+              isLoading={isLoading}
+              hasError={hasError}
+              setupRequired={setupRequired}
+              onRetry={handleRetry}
+              onQuickSetup={handleQuickSetup}
+            />
           </div>
 
-          {/* Right Column: Sticky Detail Panel */}
-          <div className="lg:sticky lg:top-10 space-y-6">
+          <div className="hidden lg:block lg:col-span-1 lg:sticky lg:top-6">
             <MatchDetailPanel
               student={selectedStudent}
               onSchedule={handleSchedule}
@@ -282,28 +262,18 @@ export default function AiStudyMatchingPage() {
         </div>
       </div>
 
-      {/* Slide-in Chat Drawer */}
-      <ChatDrawer
-        student={chatDrawerStudent}
-        open={chatDrawerStudent !== null}
-        onClose={() => setChatDrawerStudent(null)}
-      />
-
-      {/* Invite Modal dialog */}
       <InviteModal
         student={inviteModalStudent}
-        open={inviteModalStudent !== null}
-        onOpenChange={(open) => {
-          if (!open) setInviteModalStudent(null);
-        }}
+        open={Boolean(inviteModalStudent)}
+        onClose={() => setInviteModalStudent(null)}
         onSendInvite={handleSendInvite}
       />
 
-      {/* Global Action Toast Notification */}
-      <Toast
-        message={toastMessage}
-        open={toastOpen}
-        onClose={() => setToastOpen(false)}
+      <ChatDrawer
+        student={chatDrawerStudent}
+        open={Boolean(chatDrawerStudent)}
+        onClose={() => setChatDrawerStudent(null)}
+        onMessageSent={handleMessageSent}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { revalidatePath } from "next/cache";
 
 function formatDueDateForDb(dueDate) {
   if (!dueDate) return null;
@@ -36,7 +37,7 @@ function formatTaskRow(row) {
     subject: row.subject || 'General',
     priority: row.priority || 'medium',
     due_date: row.due_date,
-    dueDate: dueDateObj,
+    dueDate: dueDateObj ? dueDateObj.toISOString() : null,
     completed: Boolean(row.is_completed),
     is_completed: Boolean(row.is_completed),
     completed_at: row.completed_at,
@@ -70,7 +71,7 @@ export async function createTask(arg1, arg2, arg3, arg4) {
     return { success: false, error: "Unauthorized" };
   }
 
-  const formattedDueDate = formatDueDateForDb(dueDate);
+  const formattedDueDate = formatDueDateForDb(dueDate || new Date());
 
   const payload = {
     owner_id: user.id,
@@ -91,6 +92,10 @@ export async function createTask(arg1, arg2, arg3, arg4) {
     console.error("[createTask] Supabase insert error:", error);
     return { success: false, error: error.message };
   }
+
+  revalidatePath('/dashboard');
+  revalidatePath('/planner');
+  revalidatePath('/calendar');
 
   return { success: true, task: formatTaskRow(data) };
 }
@@ -122,6 +127,10 @@ export async function updateTask(taskId, updates) {
     payload.is_completed = Boolean(updates.is_completed);
   }
 
+  if (payload.is_completed !== undefined) {
+    payload.completed_at = payload.is_completed ? new Date().toISOString() : null;
+  }
+
   if (updates.dueDate !== undefined || updates.due_date !== undefined) {
     const rawDate = updates.dueDate !== undefined ? updates.dueDate : updates.due_date;
     payload.due_date = formatDueDateForDb(rawDate);
@@ -133,6 +142,7 @@ export async function updateTask(taskId, updates) {
     .from('study_tasks')
     .update(payload)
     .eq('id', taskId)
+    .eq('owner_id', user.id)
     .select()
     .single();
 
@@ -140,6 +150,18 @@ export async function updateTask(taskId, updates) {
     console.error("[updateTask] Supabase update error:", error);
     return { success: false, error: error.message };
   }
+
+  if (payload.is_completed) {
+    try {
+      await supabase.rpc('record_daily_activity', { target_user_id: user.id });
+    } catch (e) {
+      console.error("[updateTask] record_daily_activity error:", e);
+    }
+  }
+
+  revalidatePath('/dashboard');
+  revalidatePath('/planner');
+  revalidatePath('/calendar');
 
   return { success: true, task: formatTaskRow(data) };
 }
@@ -162,12 +184,17 @@ export async function deleteTask(taskId) {
   const { error } = await supabase
     .from('study_tasks')
     .delete()
-    .eq('id', taskId);
+    .eq('id', taskId)
+    .eq('owner_id', user.id);
 
   if (error) {
     console.error("[deleteTask] Supabase delete error:", error);
     return { success: false, error: error.message };
   }
+
+  revalidatePath('/dashboard');
+  revalidatePath('/planner');
+  revalidatePath('/calendar');
 
   return { success: true };
 }
@@ -187,7 +214,7 @@ export async function getTasks(filter = 'all') {
 
   const todayStr = new Date().toISOString().split('T')[0];
 
-  let query = supabase.from('study_tasks').select('*');
+  let query = supabase.from('study_tasks').select('*').eq('owner_id', user.id);
 
   if (filter === 'today') {
     query = query.or(`due_date.lte.${todayStr},due_date.is.null`);

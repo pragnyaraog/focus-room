@@ -20,7 +20,7 @@ export async function getNotifications(filter = 'all') {
   if (filter === 'unread') {
     query = query.eq('is_read', false);
   } else if (filter === 'invites') {
-    query = query.in('type', ['room_invite', 'study_partner_invite_accepted']);
+    query = query.in('type', ['room_invite', 'study_partner_invite_accepted', 'study_invite']);
   }
 
   const { data, error } = await query.order('created_at', { ascending: false });

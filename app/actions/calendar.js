@@ -29,7 +29,7 @@ function formatEventRow(row) {
     raw_description: row.description,
     start_time: row.start_time,
     end_time: row.end_time,
-    date: startDate,
+    date: startDate ? startDate.toISOString() : null,
     startTime: startTimeStr,
     endTime: endTimeStr,
     type,

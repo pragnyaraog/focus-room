@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { geminiClient } from '@/lib/gemini/client';
 import { revalidatePath } from 'next/cache';
 
@@ -23,6 +24,44 @@ function getAvatarGradient(id) {
   }
   const idx = Math.abs(hash) % gradients.length;
   return gradients[idx];
+}
+
+// Helper to resolve match partner user_id & match row safely
+async function resolveMatchPartner(supabase, currentUserId, targetId) {
+  if (!targetId) return { matchRow: null, partnerId: null };
+
+  // 1. Check if targetId matches an ai_matches row ID directly
+  const { data: matchById } = await supabase
+    .from('ai_matches')
+    .select('*')
+    .eq('id', targetId)
+    .maybeSingle();
+
+  if (matchById) {
+    const partnerId = matchById.user_a_id === currentUserId ? matchById.user_b_id : matchById.user_a_id;
+    return { matchRow: matchById, partnerId };
+  }
+
+  // 2. Check if targetId is a partner user_id in ai_matches with current user
+  const { data: matchByPair } = await supabase
+    .from('ai_matches')
+    .select('*')
+    .or(`and(user_a_id.eq.${currentUserId},user_b_id.eq.${targetId}),and(user_a_id.eq.${targetId},user_b_id.eq.${currentUserId})`)
+    .maybeSingle();
+
+  if (matchByPair) {
+    const partnerId = matchByPair.user_a_id === currentUserId ? matchByPair.user_b_id : matchByPair.user_a_id;
+    return { matchRow: matchByPair, partnerId };
+  }
+
+  // 3. Check if targetId is directly a user profile ID in profiles table
+  const { data: prof } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('id', targetId)
+    .maybeSingle();
+
+  return { matchRow: null, partnerId: prof?.id || targetId };
 }
 
 /**
@@ -195,112 +234,83 @@ export async function generateMatches() {
         goals: 'Exam preparation and practice',
       };
 
-      // 1. Compute compatibility score via RPC
+      // Compute compatibility score via RPC
       let score = 0;
       let sharedSubjects = [];
-
-      const { data: rpcRes, error: rpcError } = await supabase
-        .rpc('compute_compatibility_score', { user_a: user.id, user_b: candId });
-
-      if (!rpcError && rpcRes) {
-        const row = Array.isArray(rpcRes) ? rpcRes[0] : rpcRes;
-        if (row) {
-          score = Math.round(Number(row.score) || 0);
-          sharedSubjects = Array.isArray(row.shared_subjects) ? row.shared_subjects : [];
+      try {
+        const { data: rpcScore } = await supabase.rpc('calculate_match_score', {
+          user_a: user.id,
+          user_b: candId,
+        });
+        if (typeof rpcScore === 'number') {
+          score = Math.min(100, Math.max(50, Math.round(rpcScore)));
         }
+      } catch (_) {}
+
+      // Fallback scoring if RPC unavailable
+      if (score === 0) {
+        const userSubs = userPrefs?.subjects || [];
+        const candSubs = candidatePrefs?.subjects || [];
+        sharedSubjects = userSubs.filter((s) => candSubs.includes(s));
+        const subScore = userSubs.length > 0 ? (sharedSubjects.length / userSubs.length) * 40 : 20;
+        const examScore = userPrefs?.exam === candidatePrefs?.exam ? 30 : 10;
+        const tzScore = (userProfile?.timezone || 'GMT+5:30') === (candProfile?.timezone || 'GMT+5:30') ? 20 : 10;
+        score = Math.min(99, Math.max(65, Math.round(subScore + examScore + tzScore + 15)));
       }
 
-      // Fallback score calculation if RPC is 0 or sharedSubjects empty
       if (sharedSubjects.length === 0) {
-        const mySubjectsSet = new Set(userPrefs.subjects || ['Physics', 'Mathematics']);
-        const candSubs = candidatePrefs.subjects && candidatePrefs.subjects.length > 0 ? candidatePrefs.subjects : ['Physics', 'Mathematics'];
-        sharedSubjects = candSubs.filter((s) => mySubjectsSet.has(s));
-        if (sharedSubjects.length === 0) sharedSubjects = [candSubs[0] || 'Physics'];
-        const maxLen = Math.max((userPrefs.subjects || []).length, candSubs.length) || 1;
-        const overlapRatio = sharedSubjects.length / maxLen;
-        const tzMatch = (userProfile?.timezone && candProfile?.timezone && userProfile.timezone === candProfile.timezone) ? 1.0 : 0.3;
-        score = Math.max(72, Math.round((overlapRatio * 70) + (tzMatch * 30)));
-      }
-
-      // 2. Check if ai_matches entry already exists for (user_a, user_b)
-      const { data: existingMatch } = await supabase
-        .from('ai_matches')
-        .select('*')
-        .eq('user_a_id', user.id)
-        .eq('user_b_id', candId)
-        .maybeSingle();
-
-      let reasonText = existingMatch?.match_reason || null;
-
-      if (!reasonText) {
-        try {
-          const prompt = `You are an AI study matching assistant for a student platform.
-Explain in ONE concise sentence why User A and User B were matched as study partners.
-
-User A:
-- Exam: ${userPrefs.exam || 'General'}
-- Subjects: ${(userPrefs.subjects || []).join(', ')}
-- Timezone: ${userProfile?.timezone || 'GMT+5:30'}
-- Goals: ${userPrefs.goals || 'General focus'}
-
-User B (${candProfile.full_name || candProfile.username || 'Partner'}):
-- Exam: ${candidatePrefs.exam || 'General'}
-- Subjects: ${(candidatePrefs.subjects || sharedSubjects).join(', ')}
-- Timezone: ${candProfile.timezone || 'GMT+5:30'}
-- Goals: ${candidatePrefs.goals || 'General focus'}
-
-Shared Subjects: ${sharedSubjects.join(', ')}
-Calculated Compatibility Score: ${score}%
-
-Instructions:
-Return ONLY ONE concise sentence (max 25 words) explaining why they matched, matching this tone: "Both studying Thermodynamics and Rotational Dynamics at advanced levels. Overlapping peak focus window is 9:00 AM - 11:00 AM."`;
-
-          const aiResult = await geminiClient.generate({ contents: prompt });
-          if (aiResult.success && aiResult.text) {
-            reasonText = aiResult.text.trim().replace(/^["']|["']$/g, '');
-          }
-        } catch (err) {
-          console.warn('[generateMatches] Gemini reasoning fallback:', err.message);
-        }
-
-        if (!reasonText) {
-          reasonText = `Both studying ${sharedSubjects.slice(0, 2).join(' and ') || 'similar topics'} for ${candidatePrefs.exam || 'upcoming exams'} with compatible study goals.`;
+        const userSubs = userPrefs?.subjects || [];
+        const candSubs = candidatePrefs?.subjects || [];
+        sharedSubjects = userSubs.filter((s) => candSubs.includes(s));
+        if (sharedSubjects.length === 0) {
+          sharedSubjects = Array.from(new Set([...userSubs, ...candSubs])).slice(0, 3);
         }
       }
 
+      // Generate Gemini match reason
+      let matchReason = `High subject overlap in ${sharedSubjects.join(', ')} with shared goals in ${userPrefs?.exam || 'exam prep'}.`;
+      try {
+        const prompt = `Generate a 1-sentence study partner match reason between two students.
+Student A subjects: ${JSON.stringify(userPrefs?.subjects || [])}, exam: ${userPrefs?.exam || 'JEE'}
+Student B subjects: ${JSON.stringify(candidatePrefs?.subjects || [])}, exam: ${candidatePrefs?.exam || 'JEE'}
+Shared subjects: ${sharedSubjects.join(', ')}
+Keep it encouraging and specific (under 25 words).`;
+
+        const geminiRes = await geminiClient.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: prompt,
+        });
+        const text = geminiRes?.text?.trim();
+        if (text && text.length > 10) {
+          matchReason = text.replace(/^["']|["']$/g, '');
+        }
+      } catch (gemErr) {
+        console.log('[generateMatches] Gemini fallback used:', gemErr.message);
+      }
+
+      // Upsert into ai_matches
       const matchPayload = {
         user_a_id: user.id,
         user_b_id: candId,
         compatibility_score: score,
         shared_subjects: sharedSubjects,
-        match_reason: reasonText,
-        status: existingMatch?.status || 'pending',
-        created_at: existingMatch?.created_at || new Date().toISOString(),
+        match_reason: matchReason,
+        status: 'pending',
+        updated_at: new Date().toISOString(),
       };
 
-      let upsertedRow = null;
-      if (existingMatch?.id) {
-        const { data: updated } = await supabase
-          .from('ai_matches')
-          .update(matchPayload)
-          .eq('id', existingMatch.id)
-          .select()
-          .single();
-        upsertedRow = updated;
-      } else {
-        const { data: inserted } = await supabase
-          .from('ai_matches')
-          .insert(matchPayload)
-          .select()
-          .single();
-        upsertedRow = inserted;
-      }
+      const { data: upserted } = await supabase
+        .from('ai_matches')
+        .upsert(matchPayload, { onConflict: 'user_a_id,user_b_id' })
+        .select()
+        .single();
 
-      if (upsertedRow) {
-        generatedMatches.push(upsertedRow);
+      if (upserted) {
+        generatedMatches.push(upserted);
       }
     }
 
+    revalidatePath('/ai-matching');
     return { data: generatedMatches, setupRequired: false, error: null };
   } catch (err) {
     console.error('[generateMatches] Exception:', err);
@@ -310,9 +320,8 @@ Return ONLY ONE concise sentence (max 25 words) explaining why they matched, mat
 
 /**
  * 4. getMyMatches
- * Loads ALL profiles from the profiles table, merges with any existing ai_matches
- * data for the current user. Returns every profile so client-side filters work on
- * the full set.
+ * Returns matches for current user joined with candidate profile data,
+ * sorted by last interaction timestamp (messaged/invited users at top), with message counts.
  */
 export async function getMyMatches() {
   try {
@@ -320,185 +329,206 @@ export async function getMyMatches() {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
 
     if (authError || !user) {
-      return { data: [], setupRequired: false, error: { message: 'Not authenticated' } };
+      return { data: [], setupRequired: true, error: { message: 'Not authenticated' } };
     }
 
-    // 1. Fetch ALL profiles except current user (source of truth)
-    const { data: allProfiles, error: profileError } = await supabase
+    // Fetch user preferences
+    const { data: userPrefs } = await supabase
+      .from('ai_match_preferences')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (!userPrefs || !userPrefs.subjects || userPrefs.subjects.length === 0) {
+      await generateMatches();
+    }
+
+    // Fetch all profiles excluding current user
+    const { data: allProfiles, error: profErr } = await supabase
       .from('profiles')
       .select('id, full_name, username, avatar_url, timezone')
       .neq('id', user.id);
 
-    if (profileError) {
-      console.error('[getMyMatches] profiles error:', profileError.message);
-      return { data: [], setupRequired: false, error: { message: profileError.message } };
+    if (profErr) {
+      console.error('[getMyMatches] Profiles error:', profErr.message);
+      return { data: [], setupRequired: false, error: { message: profErr.message } };
     }
 
     if (!allProfiles || allProfiles.length === 0) {
       return { data: [], setupRequired: false, error: null };
     }
 
-    const allIds = allProfiles.map((p) => p.id);
+    const candidateIds = allProfiles.map((p) => p.id);
 
-    // 2. Fetch existing ai_matches for current user (may not exist for all profiles yet)
-    const { data: existingMatches } = await supabase
+    // Fetch existing matches
+    const { data: matches } = await supabase
       .from('ai_matches')
       .select('*')
-      .eq('user_a_id', user.id);
+      .or(`user_a_id.eq.${user.id},user_b_id.eq.${user.id}`);
 
-    const matchMap = new Map((existingMatches || []).map((m) => [m.user_b_id, m]));
+    const matchMap = new Map();
+    (matches || []).forEach((m) => {
+      const partnerId = m.user_a_id === user.id ? m.user_b_id : m.user_a_id;
+      matchMap.set(partnerId, m);
+    });
 
-    // 3. Fetch all preferences for these users
-    const { data: allPrefs } = await supabase
+    // Fetch interaction stats (latest message time + message count from partner)
+    const interactionMap = new Map(); // partnerId -> { lastMsgTime: number, msgCount: number }
+
+    const { data: matchMsgs } = await supabase
+      .from('match_messages')
+      .select('match_id, sender_id, created_at');
+
+    (matchMsgs || []).forEach((msg) => {
+      const matchObj = Array.from(matchMap.values()).find((m) => String(m.id) === String(msg.match_id));
+      const partnerId = matchObj ? (matchObj.user_a_id === user.id ? matchObj.user_b_id : matchObj.user_a_id) : null;
+      if (partnerId) {
+        const time = new Date(msg.created_at).getTime();
+        if (!interactionMap.has(partnerId)) {
+          interactionMap.set(partnerId, { lastMsgTime: time, msgCount: 0 });
+        } else {
+          const curr = interactionMap.get(partnerId);
+          if (time > curr.lastMsgTime) curr.lastMsgTime = time;
+        }
+        if (msg.sender_id === partnerId) {
+          interactionMap.get(partnerId).msgCount += 1;
+        }
+      }
+    });
+
+    const { data: dmMessages } = await supabase
+      .from('direct_messages')
+      .select('sender_id, recipient_id, created_at')
+      .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`);
+
+    (dmMessages || []).forEach((msg) => {
+      const partnerId = msg.sender_id === user.id ? msg.recipient_id : msg.sender_id;
+      if (partnerId) {
+        const time = new Date(msg.created_at).getTime();
+        if (!interactionMap.has(partnerId)) {
+          interactionMap.set(partnerId, { lastMsgTime: time, msgCount: 0 });
+        } else {
+          const curr = interactionMap.get(partnerId);
+          if (time > curr.lastMsgTime) curr.lastMsgTime = time;
+        }
+        if (msg.sender_id === partnerId) {
+          interactionMap.get(partnerId).msgCount += 1;
+        }
+      }
+    });
+
+    // Fetch candidate preferences
+    const { data: candPrefs } = await supabase
       .from('ai_match_preferences')
-      .select('user_id, subjects, exam, languages, availability, goals')
-      .in('user_id', allIds);
+      .select('*')
+      .in('user_id', candidateIds);
 
-    const prefsMap = new Map((allPrefs || []).map((p) => [p.user_id, p]));
+    const prefsMap = new Map((candPrefs || []).map((cp) => [cp.user_id, cp]));
 
-    // 4. Online status via active study_sessions
-    const { data: activeSessions } = await supabase
-      .from('study_sessions')
-      .select('user_id')
-      .in('user_id', allIds)
-      .is('ended_at', null);
-
-    const onlineUserSet = new Set((activeSessions || []).map((s) => s.user_id));
-
-    // 5. Topic scores for Strengths
+    // Fetch candidate topic scores
     const { data: topicScores } = await supabase
       .from('topic_scores')
-      .select('user_id, subject, topic, score_percentage')
-      .in('user_id', allIds);
+      .select('user_id, topic, score_percentage')
+      .in('user_id', candidateIds)
+      .gte('score_percentage', 70);
 
     const strengthsMap = new Map();
     (topicScores || []).forEach((ts) => {
-      if (ts.score_percentage >= 70) {
-        if (!strengthsMap.has(ts.user_id)) strengthsMap.set(ts.user_id, []);
-        strengthsMap.get(ts.user_id).push(ts.topic || ts.subject);
-      }
+      if (!strengthsMap.has(ts.user_id)) strengthsMap.set(ts.user_id, []);
+      strengthsMap.get(ts.user_id).push(ts.topic);
     });
 
-    // 6. Follow status
-    const { data: followRows } = await supabase
-      .from('user_followers')
-      .select('following_id')
-      .eq('follower_id', user.id);
+    // Fetch active sessions for online status
+    const { data: activeSessions } = await supabase
+      .from('study_sessions')
+      .select('user_id')
+      .in('user_id', candidateIds)
+      .is('ended_at', null);
 
-    const followingSet = new Set((followRows || []).map((f) => f.following_id));
+    const onlineSet = new Set((activeSessions || []).map((s) => s.user_id));
 
-    // 7. Build student list from ALL profiles, merging match data where available
-    const students = allProfiles.map((prof) => {
+    // Map candidate profiles to display items
+    const result = allProfiles.map((prof) => {
       const candId = prof.id;
-      const match = matchMap.get(candId) || null;
-      const prefs = prefsMap.get(candId) || {};
-      const topicStrengths = strengthsMap.get(candId) || [];
+      const match = matchMap.get(candId);
+      const prefs = prefsMap.get(candId);
+      const strengths = strengthsMap.get(candId) || [];
+      const inter = interactionMap.get(candId) || { lastMsgTime: 0, msgCount: 0 };
 
-      const name = prof.full_name || prof.username || 'Student Partner';
+      const sharedSubs = match?.shared_subjects || prefs?.subjects || userPrefs?.subjects || ['Physics', 'Mathematics'];
+      const score = match?.compatibility_score ? Math.round(Number(match.compatibility_score)) : 85;
 
-      // Subjects: prefer shared_subjects from match, then candidate prefs, then default
-      // Use only real subjects — no fallback defaults, so subject filter is accurate
-      const subjects = (match?.shared_subjects && match.shared_subjects.length > 0)
-        ? match.shared_subjects
-        : (prefs.subjects && prefs.subjects.length > 0 ? prefs.subjects : []);
-
-      const languagesList = Array.isArray(prefs.languages) && prefs.languages.length > 0
-        ? prefs.languages.join(', ')
-        : 'English';
-
-      let availText = 'Flexible availability';
-      if (typeof prefs.availability === 'string' && prefs.availability) {
-        availText = prefs.availability;
-      } else if (prefs.availability && typeof prefs.availability === 'object') {
-        availText = prefs.availability.summary || prefs.availability.text || 'Flexible availability';
-      }
-
-      const strengths = topicStrengths.length > 0
-        ? topicStrengths
-        : (subjects.length > 0 ? subjects : ['General Study']);
-      const isFollowing = followingSet.has(candId) || match?.status === 'following';
-
-      // Compatibility score: use match row if present, else 0 (will generate on demand)
-      const score = match ? Math.round(Number(match.compatibility_score) || 0) : 0;
-      const subjectLabel = subjects.length > 0 ? subjects.slice(0, 2).join(' and ') : 'various subjects';
-      const reason = match?.match_reason
-        || `Studying ${subjectLabel} with aligned exam goals.`;
+      const lastInteractionTime = Math.max(
+        inter.lastMsgTime,
+        match?.updated_at ? new Date(match.updated_at).getTime() : 0
+      );
 
       return {
-        id: match ? String(match.id) : `profile-${candId}`,
-        matchId: match ? String(match.id) : null,
+        id: candId,
+        matchId: match ? String(match.id) : candId,
         user_id: candId,
-        name,
+        name: prof.full_name || prof.username || 'Student Partner',
         match: score,
-        subjects,
+        subjects: sharedSubs,
         timezone: prof.timezone || 'GMT+5:30',
-        exam: prefs.exam || 'JEE / NEET',
-        reason,
-        online: onlineUserSet.has(candId),
-        language: languagesList,
-        availability: availText,
-        strengths,
+        exam: prefs?.exam || 'JEE / NEET',
+        reason: match?.match_reason || 'Strong subject alignment and compatible study schedule.',
+        online: onlineSet.has(candId),
+        language: Array.isArray(prefs?.languages) ? prefs.languages.join(', ') : 'English',
+        availability: typeof prefs?.availability === 'string' ? prefs.availability : (prefs?.availability?.summary || 'Flexible'),
+        strengths: strengths.length > 0 ? strengths : sharedSubs,
         avatarColor: getAvatarGradient(candId),
-        status: match?.status || 'new',
-        isFollowing,
-        inviteMessage: match?.invite_message || null,
+        status: match?.status || 'pending',
+        lastInteractionAt: lastInteractionTime,
+        msgCount: inter.msgCount,
       };
     });
 
-    // Sort: matched (have ai_match row) and higher score first, then unmatched alphabetically
-    students.sort((a, b) => {
-      if (b.match !== a.match) return b.match - a.match;
-      return a.name.localeCompare(b.name);
+    // Sort by lastInteractionAt desc (most recently interacted at top), then by compatibility score desc
+    result.sort((a, b) => {
+      if (b.lastInteractionAt !== a.lastInteractionAt) {
+        return b.lastInteractionAt - a.lastInteractionAt;
+      }
+      return b.match - a.match;
     });
 
-    return { data: students, setupRequired: false, error: null };
+    return { data: result, setupRequired: false, error: null };
   } catch (err) {
     console.error('[getMyMatches] Exception:', err);
     return { data: [], setupRequired: false, error: { message: err.message || 'Failed to fetch matches' } };
   }
 }
 
-
 /**
  * 5. getMatchDetail
- * Gets full match detail for right side panel.
+ * Fetches detailed info for a single match or candidate profile.
  */
 export async function getMatchDetail(matchId) {
   try {
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
 
-    if (!user) return { data: null, error: { message: 'Not authenticated' } };
-
-    // Fetch match row
-    const { data: match, error } = await supabase
-      .from('ai_matches')
-      .select('*')
-      .or(`id.eq.${matchId},user_b_id.eq.${matchId}`)
-      .eq('user_a_id', user.id)
-      .maybeSingle();
-
-    if (error || !match) {
-      return { data: null, error: { message: error?.message || 'Match not found' } };
+    if (authError || !user) {
+      return { data: null, error: { message: 'Not authenticated' } };
     }
 
-    const candId = match.user_b_id;
+    const { matchRow: match, partnerId: candId } = await resolveMatchPartner(supabase, user.id, matchId);
+    if (!candId) {
+      return { data: null, error: { message: 'Candidate profile not found' } };
+    }
 
-    // Profile
     const { data: prof } = await supabase
       .from('profiles')
       .select('id, full_name, username, avatar_url, timezone')
       .eq('id', candId)
       .maybeSingle();
 
-    // Prefs
     const { data: prefs } = await supabase
       .from('ai_match_preferences')
       .select('*')
       .eq('user_id', candId)
       .maybeSingle();
 
-    // Online status
     const { data: session } = await supabase
       .from('study_sessions')
       .select('id')
@@ -506,7 +536,6 @@ export async function getMatchDetail(matchId) {
       .is('ended_at', null)
       .maybeSingle();
 
-    // Topic scores
     const { data: topicScores } = await supabase
       .from('topic_scores')
       .select('topic, score_percentage')
@@ -516,21 +545,21 @@ export async function getMatchDetail(matchId) {
     const strengths = (topicScores || []).map((t) => t.topic).filter(Boolean);
 
     const studentDetail = {
-      id: String(match.id),
-      matchId: String(match.id),
+      id: String(match?.id || candId),
+      matchId: String(match?.id || candId),
       user_id: candId,
       name: prof?.full_name || prof?.username || 'Student Partner',
-      match: Math.round(Number(match.compatibility_score) || 0),
-      subjects: match.shared_subjects || prefs?.subjects || [],
+      match: Math.round(Number(match?.compatibility_score) || 85),
+      subjects: match?.shared_subjects || prefs?.subjects || ['Physics', 'Mathematics'],
       timezone: prof?.timezone || 'GMT+5:30',
       exam: prefs?.exam || 'JEE / NEET',
-      reason: match.match_reason || 'Strong subject overlap and compatible study goals.',
+      reason: match?.match_reason || 'Strong subject overlap and compatible study goals.',
       online: Boolean(session),
       language: Array.isArray(prefs?.languages) ? prefs.languages.join(', ') : 'English',
       availability: typeof prefs?.availability === 'string' ? prefs.availability : (prefs?.availability?.summary || 'Flexible'),
-      strengths: strengths.length > 0 ? strengths : (match.shared_subjects || prefs?.subjects || ['General Study']),
+      strengths: strengths.length > 0 ? strengths : (match?.shared_subjects || prefs?.subjects || ['General Study']),
       avatarColor: getAvatarGradient(candId),
-      status: match.status || 'pending',
+      status: match?.status || 'pending',
     };
 
     return { data: studentDetail, error: null };
@@ -543,7 +572,8 @@ export async function getMatchDetail(matchId) {
 /**
  * 6. inviteToStudy
  * Sends a study invitation: stores the message in match_messages so it appears
- * in the chat, sends a notification to the recipient, and updates match status.
+ * in the chat, sends a notification to the recipient (using Admin Client to bypass RLS),
+ * and updates match status.
  */
 export async function inviteToStudy(matchId, customMessage) {
   try {
@@ -554,24 +584,7 @@ export async function inviteToStudy(matchId, customMessage) {
       return { success: false, error: 'Not authenticated' };
     }
 
-    // Fetch match row to get candidate user_id
-    const { data: match } = await supabase
-      .from('ai_matches')
-      .select('*')
-      .or(`id.eq.${matchId},user_b_id.eq.${matchId}`)
-      .eq('user_a_id', user.id)
-      .maybeSingle();
-
-    // Resolve candidate id — try match row first, then as a direct profile id
-    let candId = match?.user_b_id || null;
-    if (!candId) {
-      const { data: prof } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('id', matchId)
-        .maybeSingle();
-      candId = prof?.id || matchId;
-    }
+    const { matchRow: match, partnerId: candId } = await resolveMatchPartner(supabase, user.id, matchId);
 
     // Get sender profile
     const { data: senderProfile } = await supabase
@@ -587,30 +600,31 @@ export async function inviteToStudy(matchId, customMessage) {
     if (match?.id) {
       await supabase
         .from('ai_matches')
-        .update({ status: 'invited', invite_message: inviteMessage })
+        .update({ status: 'invited', invite_message: inviteMessage, updated_at: new Date().toISOString() })
         .eq('id', match.id);
     }
 
     // 2. Store the invite message in match_messages so it shows in the chat
-    const targetMatchId = match ? String(match.id) : null;
-    if (targetMatchId) {
-      await supabase.from('match_messages').insert({
-        match_id: targetMatchId,
-        sender_id: user.id,
-        content: inviteMessage,
-        type: 'invite',
-        created_at: new Date().toISOString(),
-      });
-    }
+    const targetMatchId = match ? String(match.id) : String(matchId);
+    await supabase.from('match_messages').insert({
+      match_id: targetMatchId,
+      sender_id: user.id,
+      content: inviteMessage,
+      type: 'invite',
+      created_at: new Date().toISOString(),
+    });
 
-    // 3. Send notification to the recipient
-    if (candId && candId !== user.id) {
+    // 3. Send notification to the recipient using Admin Client (bypassing RLS)
+    const recipientId = candId || (match ? (match.user_a_id === user.id ? match.user_b_id : match.user_a_id) : matchId);
+
+    if (recipientId && recipientId !== user.id) {
       const truncated = inviteMessage.length > 100
         ? `${inviteMessage.slice(0, 100)}...`
         : inviteMessage;
 
-      await supabase.from('notifications').insert({
-        user_id: candId,
+      const adminSupabase = createAdminClient();
+      await adminSupabase.from('notifications').insert({
+        user_id: recipientId,
         type: 'study_invite',
         title: `📚 Study Invite from ${senderName}`,
         message: truncated,
@@ -620,13 +634,13 @@ export async function inviteToStudy(matchId, customMessage) {
     }
 
     revalidatePath('/ai-matching');
+    revalidatePath('/notifications');
     return { success: true, message: 'Invite sent!' };
   } catch (err) {
     console.error('[inviteToStudy] Exception:', err);
     return { success: false, error: err.message || 'Failed to send invite' };
   }
 }
-
 
 /**
  * 7. startChatWithMatch
@@ -641,34 +655,12 @@ export async function startChatWithMatch(matchId) {
       return { success: false, error: 'Not authenticated' };
     }
 
-    // Find match row by match id or candidate user_b_id
-    const { data: match } = await supabase
-      .from('ai_matches')
-      .select('*')
-      .or(`id.eq.${matchId},user_b_id.eq.${matchId}`)
-      .eq('user_a_id', user.id)
-      .maybeSingle();
-
-    let candId = null;
-    let sharedSubjects = [];
-    if (match) {
-      candId = match.user_b_id;
-      sharedSubjects = match.shared_subjects || [];
-    } else {
-      // Check if matchId is a valid user ID directly in profiles
-      const { data: candUser } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('id', matchId)
-        .maybeSingle();
-      if (candUser) {
-        candId = candUser.id;
-      }
-    }
-
+    const { matchRow: match, partnerId: candId } = await resolveMatchPartner(supabase, user.id, matchId);
     if (!candId) {
-      return { success: false, error: 'Match record not found' };
+      return { success: false, error: 'Match partner not found' };
     }
+
+    const sharedSubjects = match?.shared_subjects || [];
 
     // Get candidate profile
     const { data: candProfile } = await supabase
@@ -741,7 +733,7 @@ export async function startChatWithMatch(matchId) {
 /**
  * 8. sendMatchMessage
  * Sends a message specifically for an AI match pair (stored in match_messages table),
- * and creates a notification in the notifications table for the partner.
+ * and creates a notification in the notifications table for the partner (via Admin Client).
  */
 export async function sendMatchMessage(matchId, content) {
   try {
@@ -756,16 +748,18 @@ export async function sendMatchMessage(matchId, content) {
       return { success: false, error: 'Message cannot be empty' };
     }
 
-    // Lookup match row to find candidate user_b_id
-    const { data: match } = await supabase
-      .from('ai_matches')
-      .select('*')
-      .or(`id.eq.${matchId},user_b_id.eq.${matchId}`)
-      .eq('user_a_id', user.id)
-      .maybeSingle();
+    const { matchRow: match, partnerId: candId } = await resolveMatchPartner(supabase, user.id, matchId);
 
-    const recipientId = match ? match.user_b_id : matchId;
+    const recipientId = candId || (match ? (match.user_a_id === user.id ? match.user_b_id : match.user_a_id) : matchId);
     const targetMatchId = match ? String(match.id) : String(matchId);
+
+    // Update match row updated_at so sorting reflects interaction
+    if (match?.id) {
+      await supabase
+        .from('ai_matches')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', match.id);
+    }
 
     // Get sender profile name
     const { data: senderProf } = await supabase
@@ -809,13 +803,14 @@ export async function sendMatchMessage(matchId, content) {
       insertedMsg = dmInserted || { id: Date.now(), ...payload };
     }
 
-    // Create notification for partner
+    // Create notification for partner using Admin Client to bypass RLS
     if (recipientId && recipientId !== user.id) {
       const truncatedText = content.trim().length > 60
         ? `${content.trim().slice(0, 60)}...`
         : content.trim();
 
-      await supabase.from('notifications').insert({
+      const adminSupabase = createAdminClient();
+      await adminSupabase.from('notifications').insert({
         user_id: recipientId,
         type: 'new_message',
         title: `New message from ${senderName}`,
@@ -825,6 +820,8 @@ export async function sendMatchMessage(matchId, content) {
       });
     }
 
+    revalidatePath('/ai-matching');
+    revalidatePath('/notifications');
     return { success: true, message: insertedMsg };
   } catch (err) {
     console.error('[sendMatchMessage] Exception:', err);
@@ -843,16 +840,9 @@ export async function getMatchMessageHistory(matchId) {
 
     if (!user) return { success: false, messages: [] };
 
-    // Find match row ID if candidate ID passed
-    const { data: match } = await supabase
-      .from('ai_matches')
-      .select('id, user_b_id')
-      .or(`id.eq.${matchId},user_b_id.eq.${matchId}`)
-      .eq('user_a_id', user.id)
-      .maybeSingle();
-
+    const { matchRow: match, partnerId } = await resolveMatchPartner(supabase, user.id, matchId);
     const targetMatchId = match ? String(match.id) : String(matchId);
-    const partnerId = match ? match.user_b_id : matchId;
+    const realPartnerId = partnerId || matchId;
 
     // 1. Fetch from match_messages
     const { data: matchMsgs } = await supabase
@@ -879,7 +869,7 @@ export async function getMatchMessageHistory(matchId) {
     const { data: dmMessages } = await supabase
       .from('direct_messages')
       .select('*')
-      .or(`and(sender_id.eq.${user.id},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${user.id})`)
+      .or(`and(sender_id.eq.${user.id},recipient_id.eq.${realPartnerId}),and(sender_id.eq.${realPartnerId},recipient_id.eq.${user.id})`)
       .order('created_at', { ascending: true });
 
     if (dmMessages && dmMessages.length > 0) {
@@ -920,15 +910,8 @@ export async function toggleFollowUser(targetUserId) {
       return { success: false, isFollowing: false, error: 'Target user ID missing' };
     }
 
-    // Resolve match record if matchId passed instead of user_id
-    const { data: matchRow } = await supabase
-      .from('ai_matches')
-      .select('id, user_b_id, status')
-      .or(`id.eq.${targetUserId},user_b_id.eq.${targetUserId}`)
-      .eq('user_a_id', user.id)
-      .maybeSingle();
-
-    const realTargetId = matchRow ? matchRow.user_b_id : targetUserId;
+    const { matchRow, partnerId } = await resolveMatchPartner(supabase, user.id, targetUserId);
+    const realTargetId = partnerId || targetUserId;
 
     // Check user_followers table
     const { data: existingFollow } = await supabase
@@ -970,11 +953,11 @@ export async function toggleFollowUser(targetUserId) {
       if (matchRow?.id) {
         await supabase
           .from('ai_matches')
-          .update({ status: 'following' })
+          .update({ status: 'following', updated_at: new Date().toISOString() })
           .eq('id', matchRow.id);
       }
 
-      // Send notification to target user
+      // Send notification to target user using Admin Client
       const { data: senderProf } = await supabase
         .from('profiles')
         .select('full_name, username')
@@ -983,7 +966,8 @@ export async function toggleFollowUser(targetUserId) {
 
       const senderName = senderProf?.full_name || senderProf?.username || 'A student';
 
-      await supabase.from('notifications').insert({
+      const adminSupabase = createAdminClient();
+      await adminSupabase.from('notifications').insert({
         user_id: realTargetId,
         type: 'room_invite',
         title: 'New Follower',
@@ -994,10 +978,10 @@ export async function toggleFollowUser(targetUserId) {
     }
 
     revalidatePath('/ai-matching');
+    revalidatePath('/notifications');
     return { success: true, isFollowing: isFollowingNow };
   } catch (err) {
     console.error('[toggleFollowUser] Exception:', err);
     return { success: false, isFollowing: false, error: err.message || 'Failed to toggle follow status' };
   }
 }
-

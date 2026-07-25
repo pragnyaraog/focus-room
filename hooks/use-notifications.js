@@ -24,7 +24,10 @@ function formatTime(createdAtStr) {
 }
 
 function mapDatabaseNotification(notif) {
-  const isInvite = notif.type === 'room_invite' || notif.type === 'study_partner_invite_accepted';
+  const isInvite =
+    notif.type === 'room_invite' ||
+    notif.type === 'study_partner_invite_accepted' ||
+    notif.type === 'study_invite';
   
   let action = null;
   if (notif.type === 'room_invite' && !notif.action_label) {
@@ -38,10 +41,8 @@ function mapDatabaseNotification(notif) {
   let iconColor = '#B36357';
 
   switch (notif.type) {
+    case 'study_invite':
     case 'study_partner_invite_accepted':
-      iconName = 'users';
-      iconColor = '#22C55E';
-      break;
     case 'room_invite':
       iconName = 'users';
       iconColor = '#22C55E';
@@ -69,10 +70,10 @@ function mapDatabaseNotification(notif) {
     type: notif.type,
     category: isInvite ? 'invites' : (notif.type === 'ai_coach_suggestion' ? 'ai' : 'system'),
     title: notif.title,
-    body: notif.body,
+    body: notif.body || notif.message || '',
     unread: !notif.is_read,
     action,
-    action_url: notif.action_url,
+    action_url: notif.action_url || (notif.type === 'new_message' || notif.type === 'study_invite' ? '/ai-matching' : null),
     time: formatTime(notif.created_at),
     created_at: notif.created_at,
     iconName,
@@ -142,13 +143,14 @@ export function useNotifications(userId) {
             setNotifications((prev) =>
               prev.map((n) => (n.id === mapped.id ? mapped : n))
             );
-            // Re-fetch unread count to keep it completely in sync
             const countRes = await getUnreadCountAction();
             if (countRes.data !== undefined) {
               setUnreadCount(countRes.data);
             }
           } else if (payload.eventType === 'DELETE') {
-            setNotifications((prev) => prev.filter((n) => n.id !== payload.old.id));
+            setNotifications((prev) =>
+              prev.filter((n) => n.id !== payload.old.id)
+            );
             const countRes = await getUnreadCountAction();
             if (countRes.data !== undefined) {
               setUnreadCount(countRes.data);
@@ -162,40 +164,24 @@ export function useNotifications(userId) {
 
     return () => {
       if (subscriptionRef.current) {
-        subscriptionRef.current.unsubscribe();
+        supabase.removeChannel(subscriptionRef.current);
       }
     };
   }, [userId, fetchNotifications]);
 
-  const markOneRead = useCallback(async (id) => {
-    // Optimistic update
+  const markOneRead = useCallback(async (notificationId) => {
     setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
+      prev.map((n) => (n.id === notificationId ? { ...n, unread: false } : n))
     );
     setUnreadCount((prev) => Math.max(0, prev - 1));
-
-    try {
-      await markAsReadAction(id);
-    } catch (e) {
-      console.error('[useNotifications] markAsRead error:', e);
-      // Revert if error
-      fetchNotifications();
-    }
-  }, [fetchNotifications]);
+    await markAsReadAction(notificationId);
+  }, []);
 
   const markAllRead = useCallback(async () => {
-    // Optimistic update
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
     setUnreadCount(0);
-
-    try {
-      await markAllAsReadAction();
-    } catch (e) {
-      console.error('[useNotifications] markAllAsRead error:', e);
-      // Revert if error
-      fetchNotifications();
-    }
-  }, [fetchNotifications]);
+    await markAllAsReadAction();
+  }, []);
 
   return {
     notifications,
