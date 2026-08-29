@@ -73,14 +73,6 @@ export default function WeeklySnapshot({ isLoading = false, hasError = false, on
           <span className="text-xs font-semibold text-[#9E9B9A] tracking-wider uppercase">
             This Week
           </span>
-          <a 
-            href="/analytics" 
-            className="text-xs font-medium text-[#737171] hover:text-[#B36357] flex items-center gap-0.5 transition-colors"
-            onClick={(e) => e.preventDefault()}
-          >
-            View full analytics
-            <ArrowRight className="w-3.5 h-3.5" />
-          </a>
         </div>
 
         {/* Sparkline Bar Chart */}

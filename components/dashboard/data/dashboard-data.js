@@ -1,13 +1,3 @@
-export const user = {
-  name: "Aarav Mehta",
-  firstName: "Aarav",
-  email: "aarav@focusroom.ai",
-  initials: "AM",
-  avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=128&q=80",
-  streak: 12,
-  productivityScore: 87,
-  focusScore: 92,
-};
 
 export const quickActions = [
   {
@@ -44,13 +34,6 @@ export const quickActions = [
     description: "Add material for the AI to ground on",
     icon: "Upload",
     href: "/notes",
-  },
-  {
-    id: "view-analytics",
-    title: "View Analytics",
-    description: "Track hours, streaks and focus",
-    icon: "BarChart3",
-    href: "/analytics",
   },
 ];
 
@@ -356,7 +339,6 @@ export const navItems = [
   { name: "AI Matching", icon: "Users", href: "/ai-matching" },
   { name: "Doubt Solver", icon: "Sparkles", href: "/doubt-solver" },
   { name: "Notes", icon: "FileText", href: "/notes" },
-  { name: "Analytics", icon: "BarChart3", href: "/analytics" },
   { name: "Calendar", icon: "Calendar", href: "/calendar" },
   { name: "Notifications", icon: "Bell", href: "/notifications" },
   { name: "Profile", icon: "User", href: "/profile" },

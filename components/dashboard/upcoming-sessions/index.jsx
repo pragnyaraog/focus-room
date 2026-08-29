@@ -1,43 +1,7 @@
 import React from 'react';
 import { Calendar, AlertTriangle } from 'lucide-react';
 
-const mockSessions = [
-  {
-    id: 1,
-    time: "6:00 PM",
-    roomName: "Calculus Deep Dive",
-    subject: "Mathematics",
-    participants: [
-      { name: "Aarav", avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=64&q=80" },
-      { name: "Dev", avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=64&q=80" },
-      { name: "Neha", avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=64&q=80" }
-    ],
-    overflow: 2
-  },
-  {
-    id: 2,
-    time: "7:30 PM",
-    roomName: "Organic Mechanism Study",
-    subject: "Chemistry",
-    participants: [
-      { name: "Rohan", avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=64&q=80" },
-      { name: "Kabir", avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=64&q=80" }
-    ],
-    overflow: 0
-  },
-  {
-    id: 3,
-    time: "9:00 PM",
-    roomName: "Data Structures Crash Co.",
-    subject: "Computer Science",
-    participants: [
-      { name: "Priya", avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=64&q=80" },
-      { name: "Maya", avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=64&q=80" },
-      { name: "Amit", avatar: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=64&q=80" }
-    ],
-    overflow: 5
-  }
-];
+const mockSessions = [];
 
 export default function UpcomingSessions({ hasError = false, onRetry }) {
   if (hasError) {

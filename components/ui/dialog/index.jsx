@@ -1,18 +1,26 @@
-import React from 'react';
+"use client";
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export function Dialog({ open, onOpenChange, children }) {
-  if (!open) return null;
+  const [mounted, setMounted] = useState(false);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!open || !mounted) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       {/* Backdrop */}
       <div 
         className="fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity duration-150"
         onClick={() => onOpenChange?.(false)}
       />
       {/* Modal Content container */}
-      <div className="relative z-50 w-full max-w-md p-6 bg-[#1D1D22] border border-[#2A2D33] rounded-[13px] shadow-xl animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative z-[100] w-full max-w-md p-6 bg-[#1D1D22] border border-[#2A2D33] rounded-[13px] shadow-xl animate-in fade-in zoom-in-95 duration-150">
         {/* Absolute Close button */}
         <button 
           onClick={() => onOpenChange?.(false)}
@@ -23,7 +31,8 @@ export function Dialog({ open, onOpenChange, children }) {
         </button>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

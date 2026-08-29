@@ -1,5 +1,0 @@
-{
-  "/(dashboard)/notes/page": "app/(dashboard)/notes/page.js",
-  "/(dashboard)/study-rooms/new/page": "app/(dashboard)/study-rooms/new/page.js",
-  "/(dashboard)/study-rooms/page": "app/(dashboard)/study-rooms/page.js"
-}
