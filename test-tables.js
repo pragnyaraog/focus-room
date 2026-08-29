@@ -34,16 +34,25 @@ if (!supabaseUrl || !supabaseServiceKey) {
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 async function testTables() {
-  const tables = ['profiles', 'study_rooms', 'room_members'];
+  const { data, error } = await supabase.rpc('get_table_columns_mock_or_real', {}, { head: false });
+  // If rpc doesn't exist, we can select from pg_catalog/information_schema via raw SQL or rpc
+  // Wait, let's try direct select on information_schema.columns if allowed, or pg_tables
+  const { data: cols, error: colsErr } = await supabase
+    .from('profiles')
+    .select('*')
+    .limit(1);
+
+  console.log("direct colsErr:", colsErr);
   
-  for (const table of tables) {
-    const { data, error } = await supabase.from(table).select('*').limit(1);
-    if (error) {
-      console.log(`[${table}] ERROR: ${error.message}`);
-    } else {
-      console.log(`[${table}] EXISTS! Data:`, data);
-    }
-  }
+  // Let's run raw SQL via PostgreSQL pg_catalog if we have an RPC, or we can inspect migrations.
+  // Wait, let's write a simple script to check if we can query pg_class or information_schema.
+  // Since some supabase setups don't allow select on information_schema from postgrest, let's see.
+  // Let's try select from pg_class or tables.
+  const { data: checkData, error: checkErr } = await supabase
+    .from('study_partner_requests')
+    .select('*')
+    .limit(1);
+  console.log("study_partner_requests:", checkData, checkErr);
 }
 
 testTables();

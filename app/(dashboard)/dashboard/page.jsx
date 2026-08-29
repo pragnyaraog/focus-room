@@ -508,31 +508,91 @@ function AiCoach() {
 // Friends Online
 // Friends system pending: no friendships table exists yet (future phase)
 function FriendsOnline() {
+  const [partners, setPartners] = React.useState([]);
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    import('@/app/actions/partners').then(({ getStudyPartners }) => {
+      getStudyPartners().then(({ data }) => {
+        setPartners(data || []);
+        setLoading(false);
+      });
+    });
+  }, []);
+
+  const onlineCount = partners.filter((p) => p.online).length;
+
   return (
     <div className="bg-[#1D1D22] border border-[#2A2D33] rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Users className="w-3.5 h-3.5 text-[#9E9B9A]" />
-          <span className="text-xs font-semibold text-[#FDFDFD]">Friends Online</span>
+          <span className="text-xs font-semibold text-[#FDFDFD]">Study Partners</span>
         </div>
-        <span className="text-[10px] font-medium text-[#9E9B9A]">0 active</span>
+        <span className="text-[10px] font-medium text-[#9E9B9A]">
+          {loading ? '—' : `${onlineCount} online`}
+        </span>
       </div>
 
-      {/* Honest Empty State for Friends Online */}
-      <div className="py-3 text-center">
-        <p className="text-xs text-[#9E9B9A]">No friends connected yet.</p>
-      </div>
+      {loading ? (
+        <div className="space-y-2">
+          {[1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-2 animate-pulse">
+              <div className="w-7 h-7 rounded-full bg-[#2A2D33]" />
+              <div className="flex-1 space-y-1">
+                <div className="h-2.5 w-24 bg-[#2A2D33] rounded" />
+                <div className="h-2 w-16 bg-[#2A2D33] rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : partners.length === 0 ? (
+        <div className="py-3 text-center">
+          <p className="text-xs text-[#9E9B9A]">No study partners yet.</p>
+          <p className="text-[10px] text-[#737171] mt-0.5">
+            Find partners in AI Matching.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {partners.slice(0, 4).map((p) => (
+            <div key={p.id} className="flex items-center gap-2.5">
+              <div className="relative shrink-0">
+                <div className="w-7 h-7 rounded-full bg-[#B36357]/20 flex items-center justify-center text-[10px] font-bold text-[#B36357]">
+                  {p.name?.[0]?.toUpperCase() || '?'}
+                </div>
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#1D1D22] ${
+                    p.online ? 'bg-[#22C55E]' : 'bg-[#3A3D43]'
+                  }`}
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold text-[#FDFDFD] truncate">{p.name}</p>
+                <p className="text-[9px] text-[#737171]">
+                  {p.online ? 'Online now' : 'Offline'}
+                </p>
+              </div>
+            </div>
+          ))}
+          {partners.length > 4 && (
+            <p className="text-[10px] text-[#737171] text-center pt-1">
+              +{partners.length - 4} more
+            </p>
+          )}
+        </div>
+      )}
 
-      {/* Invite friends unlinked: Friends system pending */}
-      <button
-        disabled
-        className="w-full text-[10px] font-medium text-[#9E9B9A]/50 py-1.5 border border-[#2A2D33] rounded-lg cursor-not-allowed flex items-center justify-center gap-1.5"
+      <Link
+        href="/ai-matching"
+        className="w-full text-[10px] font-medium text-[#9E9B9A] hover:text-[#FDFDFD] py-1.5 border border-[#2A2D33] hover:border-[#B36357]/30 rounded-lg flex items-center justify-center gap-1.5 transition-colors duration-150"
       >
-        <Plus className="w-3.5 h-3.5" /> Invite friends
-      </button>
+        <Plus className="w-3.5 h-3.5" /> Find study partners
+      </Link>
     </div>
   );
 }
+
 
 // Study Progress (compact 2 KPIs)
 function StudyProgress({ stats }) {

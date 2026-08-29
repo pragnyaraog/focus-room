@@ -12,6 +12,8 @@ export async function GET(request) {
     if (!error) {
       const redirectTo = next.startsWith('/') ? next : '/dashboard';
       return NextResponse.redirect(`${origin}${redirectTo}`);
+    } else {
+      console.error("[auth/callback] exchangeCodeForSession failed:", error);
     }
   }
 

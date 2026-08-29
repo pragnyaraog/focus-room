@@ -42,7 +42,7 @@ export default function MarketingNavbar() {
                             Log in
                         </Link>
                         <Link href="/signup">
-                            <button className="bg-[#FF8E72] hover:bg-[#FF7A5C] text-black text-xs font-semibold px-4.5 py-2 rounded-xl transition-all duration-200">
+                            <button className="bg-gradient-to-r from-[#FF8E72] to-[#FF7A5C] hover:from-[#FF7A5C] hover:to-[#FF6340] text-black text-xs font-semibold px-5 py-2.5 rounded-xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_20px_rgba(255,142,114,0.3)] active:scale-95">
                                 Get started
                             </button>
                         </Link>
@@ -77,7 +77,7 @@ export default function MarketingNavbar() {
                                 Log in
                             </Link>
                             <Link href="/signup" onClick={() => setMobileOpen(false)}>
-                                <button className="w-full bg-[#FF8E72] hover:bg-[#FF7A5C] text-black text-xs font-semibold py-2 rounded-xl transition-all duration-200">
+                                <button className="w-full bg-gradient-to-r from-[#FF8E72] to-[#FF7A5C] hover:from-[#FF7A5C] hover:to-[#FF6340] text-black text-xs font-semibold py-2.5 rounded-xl transition-all duration-300 active:scale-95 text-center">
                                     Get started
                                 </button>
                             </Link>

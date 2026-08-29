@@ -1,8 +1,38 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
+import { fetchWithTimeout } from './lib/supabase/fetch-helper';
 
 export async function middleware(request) {
   let supabaseResponse = NextResponse.next({ request });
+  const { pathname } = request.nextUrl;
+
+  // 1. Skip auth checks for static files and assets to prevent performance hit
+  const isStaticFile = pathname.includes('.') || pathname.startsWith('/assets') || pathname.startsWith('/images');
+
+  // 2. Skip auth checks for public marketing pages
+  const isPublicRoute =
+    pathname === '/' ||
+    pathname.startsWith('/about') ||
+    pathname.startsWith('/contact') ||
+    pathname.startsWith('/faq') ||
+    pathname.startsWith('/features') ||
+    pathname.startsWith('/how-it-works') ||
+    pathname.startsWith('/privacy') ||
+    pathname.startsWith('/terms');
+
+  const isAuthRoute =
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/signup') ||
+    pathname.startsWith('/auth') ||
+    pathname.startsWith('/forgot-password') ||
+    pathname.startsWith('/reset-password') ||
+    pathname.startsWith('/verify-email');
+
+  // If it's a static file or a public marketing page (not an auth page where we want to redirect logged-in users),
+  // we do not need to call the remote Supabase API to check session state.
+  if (isStaticFile || (isPublicRoute && !isAuthRoute)) {
+    return supabaseResponse;
+  }
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co',
@@ -22,6 +52,9 @@ export async function middleware(request) {
           );
         },
       },
+      global: {
+        fetch: fetchWithTimeout,
+      },
     }
   );
 
@@ -31,17 +64,8 @@ export async function middleware(request) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
-  const isAuthRoute =
-    pathname.startsWith('/login') ||
-    pathname.startsWith('/signup') ||
-    pathname.startsWith('/auth') ||
-    pathname.startsWith('/forgot-password') ||
-    pathname.startsWith('/reset-password') ||
-    pathname.startsWith('/verify-email');
-
   // Redirect unauthenticated users away from protected routes
-  if (!user && !isAuthRoute && pathname !== '/') {
+  if (!user && !isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     return NextResponse.redirect(url);

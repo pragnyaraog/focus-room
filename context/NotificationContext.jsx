@@ -8,8 +8,11 @@ const NotificationContext = createContext({
   notifications: [],
   unreadCount: 0,
   loading: true,
+  loadingMore: false,
+  hasMore: false,
   markOneRead: async () => {},
   markAllRead: async () => {},
+  loadMore: async () => {},
   refresh: async () => {},
 });
 

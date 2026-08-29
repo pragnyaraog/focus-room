@@ -11,11 +11,16 @@ import { useRouter } from 'next/navigation';
 const CATEGORIES = [
   { value: 'all', label: 'All' },
   { value: 'unread', label: 'Unread' },
-  { value: 'invites', label: 'Invites' },
+  { value: 'messages', label: 'Messages' },
+  { value: 'room_invites', label: 'Room Invites' },
+  { value: 'partner_invites', label: 'Partner Invites' },
+  { value: 'shared_notes', label: 'Shared Notes' },
+  { value: 'ai', label: 'AI' },
+  { value: 'reminders', label: 'Session Reminders' },
 ];
 
 export default function NotificationsPage() {
-  const { notifications, unreadCount, markOneRead, markAllRead } = useNotificationContext();
+  const { notifications, unreadCount, markOneRead, markAllRead, loadMore, loadingMore, hasMore } = useNotificationContext();
   const [activeTab, setActiveTab] = useState('all');
   const router = useRouter();
 
@@ -56,9 +61,13 @@ export default function NotificationsPage() {
 
       {/* Tabs */}
       <Tabs defaultValue="all" onValueChange={setActiveTab}>
-        <TabsList>
+        <TabsList className="flex flex-wrap h-auto gap-1 bg-[#1D1D22] p-1 border border-[#2A2D33]/60 rounded-xl mb-6">
           {CATEGORIES.map(cat => (
-            <TabsTrigger key={cat.value} value={cat.value}>
+            <TabsTrigger
+              key={cat.value}
+              value={cat.value}
+              className="text-[11px] px-3 py-1.5 rounded-lg data-[state=active]:bg-[#B36357]/10 data-[state=active]:text-[#B36357]"
+            >
               {cat.label}
               {cat.value === 'unread' && unreadCount > 0 && (
                 <span className="ml-1.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-[#B36357] text-[#0D0F12] text-[9px] font-black leading-none px-1">
@@ -69,19 +78,35 @@ export default function NotificationsPage() {
           ))}
         </TabsList>
 
-        {CATEGORIES.map(cat => (
-          <TabsContent key={cat.value} value={cat.value}>
-            <NotificationList
-              notifications={
-                cat.value === 'all' ? notifications :
-                cat.value === 'unread' ? notifications.filter(n => n.unread) :
-                notifications.filter(n => n.category === cat.value)
-              }
-              onMarkRead={markOneRead}
-              onAction={handleAction}
-            />
-          </TabsContent>
-        ))}
+        {CATEGORIES.map(cat => {
+          const filteredNotifications =
+            cat.value === 'all' ? notifications :
+            cat.value === 'unread' ? notifications.filter(n => n.unread) :
+            notifications.filter(n => n.category === cat.value);
+
+          return (
+            <TabsContent key={cat.value} value={cat.value} className="space-y-6">
+              <NotificationList
+                notifications={filteredNotifications}
+                onMarkRead={markOneRead}
+                onAction={handleAction}
+              />
+              
+              {hasMore && filteredNotifications.length > 0 && (
+                <div className="flex justify-center mt-6">
+                  <Button
+                    onClick={loadMore}
+                    disabled={loadingMore}
+                    variant="outline"
+                    className="h-9 px-4 text-xs font-bold text-[#9E9B9A] border-[#2A2D33] hover:border-[#B36357]/30 rounded-xl"
+                  >
+                    {loadingMore ? 'Loading...' : 'Load More'}
+                  </Button>
+                </div>
+              )}
+            </TabsContent>
+          );
+        })}
       </Tabs>
     </div>
   );

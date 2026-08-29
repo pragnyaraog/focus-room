@@ -1,10 +1,11 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 
 // ─── getNotifications ─────────────────────────────────────────────────────────
-export async function getNotifications(filter = 'all') {
+export async function getNotifications(filter = 'all', limit = 50, offset = 0) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
 
@@ -23,7 +24,9 @@ export async function getNotifications(filter = 'all') {
     query = query.in('type', ['room_invite', 'study_partner_invite_accepted', 'study_invite']);
   }
 
-  const { data, error } = await query.order('created_at', { ascending: false });
+  const { data, error } = await query
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
 
   if (error) {
     console.error('[getNotifications] error:', error.message);
@@ -181,6 +184,73 @@ export async function updateNotificationPreferences(updates) {
 
   if (error) {
     console.error('[updateNotificationPreferences] error:', error.message);
+    return { data: null, error: { error: 'db_error', message: error.message } };
+  }
+
+  return { data, error: null };
+}
+
+// ─── createNotification ─────────────────────────────────────────────────────
+/**
+ * Centralized notification creator — all features should call this
+ * instead of inserting directly into the notifications table.
+ * Uses the admin client to bypass RLS (recipients ≠ current user).
+ */
+export async function createNotification({
+  recipientId,
+  type,
+  title,
+  body = '',
+  actorId = null,
+  actionUrl = null,
+  metadata = null,
+}) {
+  if (!recipientId || !type || !title) {
+    return { data: null, error: { error: 'validation', message: 'recipientId, type, and title are required.' } };
+  }
+
+  const adminSupabase = createAdminClient();
+  if (!adminSupabase) {
+    // Fallback to authenticated server client
+    const supabase = await createClient();
+    const payload = {
+      user_id: recipientId,
+      type,
+      title,
+      message: body,
+      is_read: false,
+      created_at: new Date().toISOString(),
+    };
+    const { data, error } = await supabase
+      .from('notifications')
+      .insert(payload)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('[createNotification] fallback error:', error.message);
+      return { data: null, error: { error: 'db_error', message: error.message } };
+    }
+    return { data, error: null };
+  }
+
+  const payload = {
+    user_id: recipientId,
+    type,
+    title,
+    message: body,
+    is_read: false,
+    created_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await adminSupabase
+    .from('notifications')
+    .insert(payload)
+    .select()
+    .single();
+
+  if (error) {
+    console.error('[createNotification] error:', error.message);
     return { data: null, error: { error: 'db_error', message: error.message } };
   }
 

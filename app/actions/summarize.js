@@ -162,12 +162,40 @@ export async function summarizeNote({ content, title = "", subject = "" }) {
 
   const text = content.trim();
 
+  // Retrieve user to send notification
+  let user = null;
+  try {
+    const { createClient: createSupabaseClient } = await import("@/lib/supabase/server");
+    const supabase = await createSupabaseClient();
+    const { data } = await supabase.auth.getUser();
+    user = data?.user;
+  } catch (_) {}
+
+  const sendNotification = async (summaryText) => {
+    if (!user) return;
+    try {
+      const { createNotification } = await import("@/app/actions/notifications");
+      await createNotification({
+        recipientId: user.id,
+        type: "ai_summary",
+        title: "🤖 AI Summary Completed",
+        body: `Your summary for "${title || 'Untitled Note'}" is ready.`,
+      });
+    } catch (err) {
+      console.warn("[summarizeNote] Notification error:", err);
+    }
+  };
+
   // Short note — single Gemini call
   if (text.length <= CHUNK_THRESHOLD) {
     console.log(
       `[summarizeNote] Single-pass summary (${text.length} chars)`
     );
-    return summarizeSingle(text, title, subject);
+    const result = await summarizeSingle(text, title, subject);
+    if (result.success) {
+      await sendNotification(result.summary);
+    }
+    return result;
   }
 
   // Long note — chunk → summarize each → combine
@@ -188,9 +216,14 @@ export async function summarizeNote({ content, title = "", subject = "" }) {
 
   // If only one chunk ended up being processed, return it directly
   if (chunkSummaries.length === 1) {
+    await sendNotification(chunkSummaries[0]);
     return { success: true, summary: chunkSummaries[0] };
   }
 
   console.log(`[summarizeNote] Combining ${chunkSummaries.length} chunk summaries`);
-  return combineSummaries(chunkSummaries, title, subject);
+  const finalResult = await combineSummaries(chunkSummaries, title, subject);
+  if (finalResult.success) {
+    await sendNotification(finalResult.summary);
+  }
+  return finalResult;
 }

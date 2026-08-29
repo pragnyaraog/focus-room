@@ -18,12 +18,17 @@ import {
   getMyNotes,
 } from '@/app/actions/notes';
 
-const SUBJECTS_INFO = [
-  { name: 'Physics', color: '#B36357' },
-  { name: 'Chemistry', color: '#E28743' },
-  { name: 'Mathematics', color: '#3B82F6' },
-  { name: 'Computer Science', color: '#10B981' }
+// Generate a deterministic color for any subject name
+const SUBJECT_PALETTE = [
+  '#B36357', '#E28743', '#3B82F6', '#10B981',
+  '#8B5CF6', '#EC4899', '#F59E0B', '#14B8A6',
+  '#EF4444', '#6366F1',
 ];
+function subjectColor(name) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  return SUBJECT_PALETTE[Math.abs(hash) % SUBJECT_PALETTE.length];
+}
 
 export default function NotesShell({ initialNotes = [], initialNoteId = null }) {
   // Main states
@@ -178,10 +183,15 @@ export default function NotesShell({ initialNotes = [], initialNoteId = null }) 
     shared: notes.filter(n => n.shared).length
   };
 
-  const subjectsWithCounts = SUBJECTS_INFO.map(sub => ({
-    ...sub,
-    count: notes.filter(n => n.subject === sub.name).length
-  }));
+  // ── Dynamic subjects derived from actual notes ───────────────────────────
+  const subjectsWithCounts = Array.from(
+    notes.reduce((map, n) => {
+      const name = (n.subject || '').trim();
+      if (!name) return map;
+      map.set(name, (map.get(name) || 0) + 1);
+      return map;
+    }, new Map())
+  ).map(([name, count]) => ({ name, count, color: subjectColor(name) }));
 
   // ── Filtering + Searching logic ───────────────────────────────────────────
   const filteredNotes = notes.filter(note => {

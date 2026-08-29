@@ -204,7 +204,7 @@ export default function MainLayout({ children }) {
           {/* ── Right section: Streak · Bell · User ── */}
           <div className="flex items-center gap-3">
             <StreakIndicator streakCount={streakCount} />
-            <NotificationBell unreadCount={3} />
+            <NotificationBell />
             <UserMenu />
           </div>
         </header>

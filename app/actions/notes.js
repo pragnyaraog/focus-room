@@ -302,6 +302,37 @@ export async function shareNote(noteId, email, permission = 'viewer') {
     .eq('id', noteId)
     .eq('owner_id', user.id);
 
+  // Fire notification to the recipient user
+  try {
+    const { createNotification } = await import('@/app/actions/notifications');
+    // Retrieve sender full_name
+    const { data: senderProf } = await supabase
+      .from('profiles')
+      .select('full_name')
+      .eq('id', user.id)
+      .maybeSingle();
+    // Retrieve note title
+    const { data: noteInfo } = await supabase
+      .from('notes')
+      .select('title')
+      .eq('id', noteId)
+      .maybeSingle();
+
+    const senderName = senderProf?.full_name || 'A study partner';
+    const noteTitle = noteInfo?.title || 'Untitled Note';
+
+    await createNotification({
+      recipientId: targetProfile.id,
+      type: 'note_shared',
+      title: `📝 Note shared: "${noteTitle}"`,
+      body: `${senderName} shared the note "${noteTitle}" with you.`,
+      entityType: 'note',
+      entityId: noteId,
+    });
+  } catch (notifErr) {
+    console.warn('[shareNote] Failed to send notification to recipient:', notifErr);
+  }
+
   revalidatePath('/notes');
   return { data, error: null };
 }

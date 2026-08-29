@@ -2,14 +2,16 @@
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles } from 'lucide-react';
 import MatchingHeader from '@/components/matching/MatchingHeader';
 import MatchingFilters from '@/components/matching/MatchingFilters';
 import MatchList from '@/components/matching/MatchList';
 import MatchDetailPanel from '@/components/matching/MatchDetailPanel';
+import PartnerRequestsPanel from '@/components/matching/PartnerRequestsPanel';
 import InviteModal from '@/components/matching/InviteModal';
 import ChatDrawer from '@/components/matching/ChatDrawer';
 import Toast from '@/components/common/Toast';
+import { useAuth } from '@/context/AuthContext';
+import { useStudyPartners } from '@/hooks/use-study-partners';
 import {
   getMyMatches,
   inviteToStudy,
@@ -22,32 +24,44 @@ const STATUS_OPTIONS = ['All Status', 'Online', 'Offline'];
 
 export default function AiStudyMatchingPage() {
   const router = useRouter();
+  const { user } = useAuth();
 
-  // --- Data: full list fetched once from server ---
+  // ── Partner system (realtime) ────────────────────────────────────────────
+  const {
+    incoming,
+    outgoing,
+    sendRequest,
+    acceptRequest,
+    declineRequest,
+    cancelRequest,
+    removePartner,
+    getRelationship,
+  } = useStudyPartners(user?.id);
+
+  // ── Data ─────────────────────────────────────────────────────────────────
   const [allStudents, setAllStudents] = useState([]);
 
-  // --- Filter state (all client-side) ---
+  // ── Filters ──────────────────────────────────────────────────────────────
   const [query, setQuery] = useState('');
   const [subject, setSubject] = useState('All Subjects');
   const [status, setStatus] = useState('All Status');
 
-  // --- Selection ---
+  // ── Selection ─────────────────────────────────────────────────────────────
   const [selectedId, setSelectedId] = useState(null);
   const [setupRequired, setSetupRequired] = useState(false);
-
-  // Ref to clear custom subject input in MatchingFilters from parent
   const clearSubjectCustomRef = useRef(null);
 
-  // --- Async state ---
+  // ── Async state ───────────────────────────────────────────────────────────
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
 
-  // --- Modal / Drawer state ---
+  // ── Modal / Drawer ────────────────────────────────────────────────────────
   const [inviteModalStudent, setInviteModalStudent] = useState(null);
   const [chatDrawerStudent, setChatDrawerStudent] = useState(null);
 
-  // --- Toast state ---
+  // ── Toast ─────────────────────────────────────────────────────────────────
   const [toastMessage, setToastMessage] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
 
@@ -56,12 +70,12 @@ export default function AiStudyMatchingPage() {
     setToastOpen(true);
   };
 
-  // ── Fetch ALL profiles once ──────────────────────────────────────────────
+  // ── Fetch matches ─────────────────────────────────────────────────────────
   const loadMatches = useCallback(async () => {
     setIsLoading(true);
     setHasError(false);
     try {
-      const res = await getMyMatches(); // returns all profiles sorted by last interaction
+      const res = await getMyMatches();
       if (res.error) {
         setHasError(true);
       } else {
@@ -76,12 +90,11 @@ export default function AiStudyMatchingPage() {
     }
   }, []);
 
-  // Fetch once on mount
   useEffect(() => {
     loadMatches();
   }, [loadMatches]);
 
-  // ── Client-side filter (instant, no re-fetch) ────────────────────────────
+  // ── Client-side filter ────────────────────────────────────────────────────
   const students = useMemo(() => {
     let result = allStudents;
 
@@ -112,12 +125,10 @@ export default function AiStudyMatchingPage() {
     return result;
   }, [allStudents, query, subject, status]);
 
-  // ── Dynamic subject options from real prefs only ──
   const subjectOptions = useMemo(() => {
     const set = new Set();
     allStudents.forEach((student) => {
-      const subs = student.subjects || [];
-      subs.forEach((sub) => {
+      (student.subjects || []).forEach((sub) => {
         if (sub && sub.trim()) set.add(sub.trim());
       });
     });
@@ -128,7 +139,7 @@ export default function AiStudyMatchingPage() {
     return ['All Subjects', ...dynamicList];
   }, [allStudents]);
 
-  // ── Keep selectedId valid when filtered list changes ────────────────────
+  // ── Keep selectedId in sync ───────────────────────────────────────────────
   useEffect(() => {
     if (students.length > 0) {
       const exists = students.some((s) => s.id === selectedId);
@@ -143,7 +154,24 @@ export default function AiStudyMatchingPage() {
     [students, selectedId]
   );
 
-  // ── Handlers ─────────────────────────────────────────────────────────────
+  // ── Partner state for selected student ────────────────────────────────────
+  const selectedRelationship = useMemo(() => {
+    if (!selectedStudent) return 'none';
+    return getRelationship(selectedStudent.id);
+  }, [selectedStudent, getRelationship]);
+
+  const selectedRequestId = useMemo(() => {
+    if (!selectedStudent) return null;
+    if (selectedRelationship === 'request_sent') {
+      return outgoing.find((r) => r.receiver_id === selectedStudent.id)?.id || null;
+    }
+    if (selectedRelationship === 'request_received') {
+      return incoming.find((r) => r.sender_id === selectedStudent.id)?.id || null;
+    }
+    return null;
+  }, [selectedStudent, selectedRelationship, incoming, outgoing]);
+
+  // ── Handlers ──────────────────────────────────────────────────────────────
   const handleChat = (student) => {
     if (!student) return;
     setChatDrawerStudent(student);
@@ -161,7 +189,7 @@ export default function AiStudyMatchingPage() {
       showToast(`Invite sent to ${student.name}!`);
       loadMatches();
     } else {
-      showToast(res.error || `Failed to send invite.`);
+      showToast(res.error || 'Failed to send invite.');
     }
   };
 
@@ -172,11 +200,11 @@ export default function AiStudyMatchingPage() {
     if (res.success && res.roomId) {
       router.push(`/study-rooms/${res.roomId}`);
     } else {
-      showToast(res.error || `Failed to create session.`);
+      showToast(res.error || 'Failed to create session.');
     }
   };
 
-  const handleMessageSent = useCallback((student) => {
+  const handleMessageSent = useCallback(() => {
     loadMatches();
   }, [loadMatches]);
 
@@ -201,6 +229,43 @@ export default function AiStudyMatchingPage() {
     setSubject('All Subjects');
     setStatus('All Status');
     if (clearSubjectCustomRef.current) clearSubjectCustomRef.current();
+  };
+
+  // ── Partner action handlers ───────────────────────────────────────────────
+  const handleSendRequest = async (student) => {
+    if (!student) return;
+    setActionLoading(true);
+    const res = await sendRequest(student.id);
+    showToast(res.success ? `Partner request sent to ${student.name}!` : (res.error || 'Failed to send request.'));
+    setActionLoading(false);
+  };
+
+  const handleAcceptRequest = async (requestId) => {
+    setActionLoading(true);
+    const res = await acceptRequest(requestId);
+    showToast(res.success ? 'Partner request accepted! 🎉' : (res.error || 'Failed to accept request.'));
+    setActionLoading(false);
+  };
+
+  const handleDeclineRequest = async (requestId) => {
+    setActionLoading(true);
+    const res = await declineRequest(requestId);
+    showToast(res.success ? 'Request declined.' : (res.error || 'Failed to decline request.'));
+    setActionLoading(false);
+  };
+
+  const handleCancelRequest = async (requestId) => {
+    setActionLoading(true);
+    const res = await cancelRequest(requestId);
+    showToast(res.success ? 'Request cancelled.' : (res.error || 'Failed to cancel request.'));
+    setActionLoading(false);
+  };
+
+  const handleRemovePartner = async (partnerUserId) => {
+    setActionLoading(true);
+    const res = await removePartner(partnerUserId);
+    showToast(res.success ? 'Study partner removed.' : (res.error || 'Failed to remove partner.'));
+    setActionLoading(false);
   };
 
   return (
@@ -237,6 +302,17 @@ export default function AiStudyMatchingPage() {
           clearSubjectCustomRef={clearSubjectCustomRef}
         />
 
+        {/* Partner Requests Panel — only when there are pending requests */}
+        {(incoming.length > 0 || outgoing.length > 0) && (
+          <PartnerRequestsPanel
+            incoming={incoming}
+            outgoing={outgoing}
+            onAccept={handleAcceptRequest}
+            onDecline={handleDeclineRequest}
+            onCancel={handleCancelRequest}
+          />
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           <div className="lg:col-span-2">
             <MatchList
@@ -250,6 +326,7 @@ export default function AiStudyMatchingPage() {
               setupRequired={setupRequired}
               onRetry={handleRetry}
               onQuickSetup={handleQuickSetup}
+              onClearFilters={handleClearFilters}
             />
           </div>
 
@@ -257,6 +334,15 @@ export default function AiStudyMatchingPage() {
             <MatchDetailPanel
               student={selectedStudent}
               onSchedule={handleSchedule}
+              onChat={handleChat}
+              relationship={selectedRelationship}
+              requestId={selectedRequestId}
+              onSendRequest={handleSendRequest}
+              onCancelRequest={handleCancelRequest}
+              onAcceptRequest={handleAcceptRequest}
+              onDeclineRequest={handleDeclineRequest}
+              onRemovePartner={handleRemovePartner}
+              actionLoading={actionLoading}
             />
           </div>
         </div>

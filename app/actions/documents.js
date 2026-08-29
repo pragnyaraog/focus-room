@@ -257,6 +257,46 @@ export async function processDocumentFromStorage({ storagePath, fileName, fileTy
 
   console.log(`[processDocumentFromStorage] Done. Inserted: ${totalInserted}, Failed: ${totalFailed}`);
 
+  // Trigger notifications
+  try {
+    const { createNotification } = await import("@/app/actions/notifications");
+
+    // 1. Notify user that AI processing completed
+    await createNotification({
+      recipientId: user.id,
+      type: "ai_document_processed",
+      title: "🤖 AI Document Processing Completed",
+      body: `Embeddings generated successfully for "${fileName}" (${totalInserted} chunks).`,
+      entityType: "document",
+      entityId: documentId,
+    });
+
+    // 2. If uploaded in a room, notify other members
+    if (roomId) {
+      const { data: members } = await adminSupabase
+        .from("room_members")
+        .select("user_id")
+        .eq("room_id", roomId)
+        .neq("user_id", user.id);
+
+      if (members && members.length > 0) {
+        const memberIds = Array.from(new Set(members.map((m) => m.user_id).filter(Boolean)));
+        for (const memberId of memberIds) {
+          await createNotification({
+            recipientId: memberId,
+            type: "document_uploaded",
+            title: "📂 New Document Uploaded",
+            body: `"${fileName}" has been shared in your study room by a partner.`,
+            entityType: "room",
+            entityId: roomId,
+          });
+        }
+      }
+    }
+  } catch (notifErr) {
+    console.warn("[processDocumentFromStorage] Notification error:", notifErr);
+  }
+
   return {
     success: true,
     documentId,

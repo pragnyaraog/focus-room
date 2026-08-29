@@ -62,14 +62,22 @@ export default function NotificationSettingsSection({ showToast, isLoading: init
   }, []);
 
   const set = (key) => async (val) => {
+    const prev = toggles[key];
     setToggles(t => ({ ...t, [key]: val }));
     const dbField = KEY_MAPPING[key];
     if (dbField) {
       try {
-        await updateNotificationPreferences({ [dbField]: val });
+        const result = await updateNotificationPreferences({ [dbField]: val });
+        if (result?.error) {
+          setToggles(t => ({ ...t, [key]: prev }));
+          showToast?.('Failed to update preference', 'error');
+          return;
+        }
         showToast?.('Notification preferences saved', 'success');
       } catch (e) {
         console.error('[NotificationSettingsSection] update error:', e);
+        setToggles(t => ({ ...t, [key]: prev }));
+        showToast?.('Failed to update preference', 'error');
       }
     }
   };
