@@ -3,7 +3,7 @@ import { Sparkles, ArrowRight, AlertCircle, BookOpen, Clock, Zap, TrendingDown, 
 
 const todayGoal = {
   label: "Today's Goal",
-  detail: "Complete Thermodynamics Ch.4 revision + 1 group session",
+  detail: "Complete Study Topic Ch.4 revision + 1 group session",
   progress: 60,
 };
 
@@ -13,7 +13,7 @@ const coachSections = [
     icon: Sparkles,
     iconColor: "#D98372",
     category: "Today's Recommendation",
-    title: "Start with Thermodynamics",
+    title: "Start with Study Topic",
     body: "You scored 58% on last week's quiz. A focused 45-min session before Friday's group review will raise retention significantly.",
     action: "Start session",
   },
@@ -22,8 +22,8 @@ const coachSections = [
     icon: TrendingDown,
     iconColor: "#FBBF24",
     category: "Weak Topic",
-    title: "SN1 vs SN2 Mechanisms",
-    body: "3 unanswered doubts and a quiz score of 51%. Review the backside attack mechanism before your Organic Chemistry session.",
+    title: "Selected topic",
+    body: "3 unanswered doubts and a quiz score of 51%. Review the selected material before your study session.",
     action: "Open notes",
   },
   {
@@ -49,7 +49,7 @@ const coachSections = [
     icon: Star,
     iconColor: "#D98372",
     category: "Recommended Room",
-    title: "Late Night Calculus — 3 peers",
+    title: "Study Session — 3 peers",
     body: "80% subject overlap with Priya, Rohan, and Ananya. Session starts in 18 minutes.",
     action: "Join room",
   },

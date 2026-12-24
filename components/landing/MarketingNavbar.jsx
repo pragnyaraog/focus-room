@@ -41,10 +41,8 @@ export default function MarketingNavbar() {
                         <Link href="/login" className="text-xs text-text-body/80 hover:text-white transition-colors duration-200">
                             Log in
                         </Link>
-                        <Link href="/signup">
-                            <button className="bg-gradient-to-r from-[#FF8E72] to-[#FF7A5C] hover:from-[#FF7A5C] hover:to-[#FF6340] text-black text-xs font-semibold px-5 py-2.5 rounded-xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_20px_rgba(255,142,114,0.3)] active:scale-95">
-                                Get started
-                            </button>
+                        <Link href="/signup" className="inline-flex w-fit min-w-max items-center justify-center whitespace-nowrap text-center leading-none bg-[#FF8E72] hover:bg-[#FF7A5C] text-black text-xs font-semibold px-5 py-2.5 rounded-full transition-all duration-200">
+                            Get started
                         </Link>
                     </div>
 
@@ -76,10 +74,8 @@ export default function MarketingNavbar() {
                             <Link href="/login" onClick={() => setMobileOpen(false)} className="text-xs text-text-body/80 hover:text-white transition-colors py-1 block">
                                 Log in
                             </Link>
-                            <Link href="/signup" onClick={() => setMobileOpen(false)}>
-                                <button className="w-full bg-gradient-to-r from-[#FF8E72] to-[#FF7A5C] hover:from-[#FF7A5C] hover:to-[#FF6340] text-black text-xs font-semibold py-2.5 rounded-xl transition-all duration-300 active:scale-95 text-center">
-                                    Get started
-                                </button>
+                            <Link href="/signup" onClick={() => setMobileOpen(false)} className="inline-flex w-full items-center justify-center whitespace-nowrap text-center leading-none bg-[#FF8E72] hover:bg-[#FF7A5C] text-black text-xs font-semibold px-5 py-2.5 rounded-full transition-all duration-200">
+                                Get started
                             </Link>
                         </div>
                     </div>

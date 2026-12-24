@@ -7,7 +7,7 @@ import Testimonials from '@/components/landing/testimonials';
 
 export default function MarketingPage() {
   return (
-    <div className="flex flex-col landing-grid-bg">
+    <div className="flex flex-col bg-transparent">
       <Hero />
       <HowItWorks />
       <FeatureGrid />

@@ -75,7 +75,7 @@ export default function AIInsightsPanel() {
       </Section>
 
       {/* Weak subjects */}
-      <Section icon={AlertTriangle} title="Weak Subjects">
+      {aiCoach.weakSubjects.length > 0 && <Section icon={AlertTriangle} title="Weak Subjects">
         <div className="space-y-2.5">
           {aiCoach.weakSubjects.map((w) => (
             <div key={w.id}>
@@ -89,7 +89,7 @@ export default function AIInsightsPanel() {
             </div>
           ))}
         </div>
-      </Section>
+      </Section>}
 
       {/* Recommended rooms */}
       <Section icon={Users} title="Recommended Rooms">

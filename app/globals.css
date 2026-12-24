@@ -88,31 +88,15 @@
 }
 
 @layer components {
-  /* Blueprint grid — barely perceptible texture (5–8% opacity) */
-  .blueprint-grid {
+  .shared-grid-background {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
     background-image:
-      linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
-    background-size: 24px 24px;
-  }
-
-  .blueprint-grid-major {
-    background-image:
-      linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-    background-size: 24px 24px, 24px 24px, 96px 96px, 96px 96px;
-  }
-
-  /* Landing page — small CSS grid paper texture */
-  .landing-grid-bg {
-    background-color: #000000;
-    background-image:
-      linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      linear-gradient(to right, rgba(148, 163, 184, 0.10) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(148, 163, 184, 0.10) 1px, transparent 1px);
     background-size: 32px 32px;
-    background-position: center center;
+    background-position: left top;
   }
 
   /* Surface card — flat, defined by border contrast */

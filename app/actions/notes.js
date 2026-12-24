@@ -2,6 +2,17 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { isUuid } from '@/lib/security/access';
+
+async function ownsNote(supabase, noteId, userId) {
+  if (!isUuid(noteId)) return false;
+  const { data, error } = await supabase.from('notes').select('id')
+    .eq('id', noteId).eq('owner_id', userId).is('deleted_at', null).maybeSingle();
+  return !error && Boolean(data);
+}
+
+const SHARE_DENIED = { data: null, error: { error: 'not_authorized', message: 'Only the note owner can manage sharing.' } };
+
 
 // ─── getMyNotes ──────────────────────────────────────────────────────────────
 /**
@@ -53,7 +64,7 @@ export async function createNote(initialData = {}) {
       owner_id: user.id,
       title: initialData.title || '',
       content: initialData.content || '',
-      subject: initialData.subject || 'Physics',
+      subject: initialData.subject || '',
       is_pinned: false,
       is_shared: false,
       is_public: false,
@@ -236,22 +247,27 @@ export async function duplicateNote(noteId) {
 
 // ─── shareNote ───────────────────────────────────────────────────────────────
 /**
- * Share a note with another user by email.  Looks up the profile by email,
+ * Share a note with another user by public username,
  * then inserts into note_shares.
  */
-export async function shareNote(noteId, email, permission = 'viewer') {
+export async function shareNote(noteId, username, permission = 'viewer') {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
 
   if (authError || !user) {
     return { data: null, error: { error: 'not_authenticated', message: 'You must be signed in.' } };
   }
+  if (!await ownsNote(supabase, noteId, user.id)) return SHARE_DENIED;
 
-  // Look up the target user by email in profiles
+
+  if (!['viewer', 'editor'].includes(permission) || typeof username !== 'string' || !username.trim() || username.length > 100) {
+    return { data: null, error: { error: 'validation', message: 'Invalid username or sharing permission.' } };
+  }
+
   const { data: targetProfile, error: profileError } = await supabase
     .from('profiles')
     .select('id')
-    .eq('email', email.trim().toLowerCase())
+    .eq('username', username.trim())
     .maybeSingle();
 
   if (profileError) {
@@ -260,7 +276,7 @@ export async function shareNote(noteId, email, permission = 'viewer') {
   }
 
   if (!targetProfile) {
-    return { data: null, error: { error: 'not_found', message: 'No user found with that email.' } };
+    return { data: null, error: { error: 'not_found', message: 'No user found with that username.' } };
   }
 
   if (targetProfile.id === user.id) {
@@ -295,12 +311,8 @@ export async function shareNote(noteId, email, permission = 'viewer') {
     return { data: null, error: { error: 'db_error', message: error.message } };
   }
 
-  // Also mark the note as shared
-  await supabase
-    .from('notes')
-    .update({ is_shared: true })
-    .eq('id', noteId)
-    .eq('owner_id', user.id);
+  await supabase.from('notes').update({ is_shared: true })
+    .eq('id', noteId).eq('owner_id', user.id).is('room_id', null);
 
   // Fire notification to the recipient user
   try {
@@ -348,11 +360,14 @@ export async function removeCollaborator(shareId, noteId) {
   if (authError || !user) {
     return { data: null, error: { error: 'not_authenticated', message: 'You must be signed in.' } };
   }
+  if (!await ownsNote(supabase, noteId, user.id)) return SHARE_DENIED;
+
 
   const { error } = await supabase
     .from('note_shares')
     .delete()
     .eq('id', shareId)
+    .eq('note_id', noteId)
     .eq('shared_by', user.id);
 
   if (error) {
@@ -360,18 +375,10 @@ export async function removeCollaborator(shareId, noteId) {
     return { data: null, error: { error: 'db_error', message: error.message } };
   }
 
-  // Check if any shares remain — if not, unmark is_shared
-  const { data: remaining } = await supabase
-    .from('note_shares')
-    .select('id')
-    .eq('note_id', noteId);
-
-  if (!remaining || remaining.length === 0) {
-    await supabase
-      .from('notes')
-      .update({ is_shared: false })
-      .eq('id', noteId)
-      .eq('owner_id', user.id);
+  const remaining = await supabase.from('note_shares').select('id').eq('note_id', noteId).limit(1);
+  if (!remaining.error && remaining.data.length === 0) {
+    await supabase.from('notes').update({ is_shared: false })
+      .eq('id', noteId).eq('owner_id', user.id).is('room_id', null);
   }
 
   revalidatePath('/notes');
@@ -389,6 +396,8 @@ export async function createPublicLink(noteId) {
   if (authError || !user) {
     return { data: null, error: { error: 'not_authenticated', message: 'You must be signed in.' } };
   }
+  if (!await ownsNote(supabase, noteId, user.id)) return SHARE_DENIED;
+
 
   // Check if one already exists
   const { data: existing } = await supabase
@@ -440,6 +449,8 @@ export async function removePublicLink(noteId) {
   if (authError || !user) {
     return { data: null, error: { error: 'not_authenticated', message: 'You must be signed in.' } };
   }
+  if (!await ownsNote(supabase, noteId, user.id)) return SHARE_DENIED;
+
 
   const { error } = await supabase
     .from('note_public_links')

@@ -2,12 +2,19 @@
 
 import { createClient } from '@/lib/supabase/server';
 
-// ─── getActivityHeatmap ───────────────────────────────────────────────────────
-export async function getActivityHeatmap(months = 12) {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+// Helper to resolve user ID
+async function resolveUserId(targetUserId, supabase) {
+  if (targetUserId) return targetUserId;
+  const { data: { user } } = await supabase.auth.getUser();
+  return user?.id || null;
+}
 
-  if (authError || !user) {
+// ─── getActivityHeatmap ───────────────────────────────────────────────────────
+export async function getActivityHeatmap(months = 12, targetUserId = null) {
+  const supabase = await createClient();
+  const uid = await resolveUserId(targetUserId, supabase);
+
+  if (!uid) {
     return { data: { dateMap: {}, totalSessions: 0 }, error: null };
   }
 
@@ -17,7 +24,7 @@ export async function getActivityHeatmap(months = 12) {
   const { data, error } = await supabase
     .from('study_sessions')
     .select('ended_at')
-    .eq('user_id', user.id)
+    .eq('user_id', uid)
     .not('ended_at', 'is', null)
     .gte('ended_at', since.toISOString());
 
@@ -40,11 +47,11 @@ export async function getActivityHeatmap(months = 12) {
 }
 
 // ─── getRecentSessions ────────────────────────────────────────────────────────
-export async function getRecentSessions(limit = 10) {
+export async function getRecentSessions(limit = 10, targetUserId = null) {
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const uid = await resolveUserId(targetUserId, supabase);
 
-  if (authError || !user) {
+  if (!uid) {
     return { data: [], error: null };
   }
 
@@ -59,7 +66,7 @@ export async function getRecentSessions(limit = 10) {
       room_id,
       study_rooms ( name )
     `)
-    .eq('user_id', user.id)
+    .eq('user_id', uid)
     .not('ended_at', 'is', null)
     .order('ended_at', { ascending: false })
     .limit(limit);
@@ -83,7 +90,7 @@ export async function getRecentSessions(limit = 10) {
       .in('room_id', roomIds);
 
     (membersData || []).forEach((m) => {
-      if (m.user_id !== user.id) {
+      if (m.user_id !== uid) {
         partnerCounts[m.room_id] = (partnerCounts[m.room_id] || 0) + 1;
       }
     });
@@ -124,8 +131,7 @@ export async function getRecentSessions(limit = 10) {
 }
 
 // ─── getSubjectBreakdown ──────────────────────────────────────────────────────
-export async function getSubjectBreakdown() {
-  // Colors are defined inside the function — no module-level constants allowed in 'use server' files
+export async function getSubjectBreakdown(targetUserId = null) {
   const subjectColors = [
     'bg-[#6366F1]',
     'bg-[#D9A441]',
@@ -136,16 +142,16 @@ export async function getSubjectBreakdown() {
   ];
 
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const uid = await resolveUserId(targetUserId, supabase);
 
-  if (authError || !user) {
+  if (!uid) {
     return { data: [], error: null };
   }
 
   const { data, error } = await supabase
     .from('study_sessions')
     .select('subject, duration_seconds')
-    .eq('user_id', user.id)
+    .eq('user_id', uid)
     .not('ended_at', 'is', null)
     .not('subject', 'is', null);
 
@@ -189,18 +195,18 @@ export async function getSubjectBreakdown() {
 }
 
 // ─── getTopicScores ───────────────────────────────────────────────────────────
-export async function getTopicScores() {
+export async function getTopicScores(targetUserId = null) {
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const uid = await resolveUserId(targetUserId, supabase);
 
-  if (authError || !user) {
+  if (!uid) {
     return { data: { strongest: [], needsReview: [] }, error: null };
   }
 
   const { data, error } = await supabase
     .from('topic_scores')
     .select('subject, topic, score_percentage')
-    .eq('user_id', user.id)
+    .eq('user_id', uid)
     .order('score_percentage', { ascending: false });
 
   if (error) {
@@ -224,18 +230,18 @@ export async function getTopicScores() {
 }
 
 // ─── getFocusScore ────────────────────────────────────────────────────────────
-export async function getFocusScore() {
+export async function getFocusScore(targetUserId = null) {
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const uid = await resolveUserId(targetUserId, supabase);
 
-  if (authError || !user) {
+  if (!uid) {
     return { data: null, error: null };
   }
 
   const { data, error } = await supabase
     .from('study_sessions')
     .select('duration_seconds, planned_duration_seconds')
-    .eq('user_id', user.id)
+    .eq('user_id', uid)
     .not('ended_at', 'is', null)
     .not('planned_duration_seconds', 'is', null)
     .gt('planned_duration_seconds', 0);
@@ -260,11 +266,11 @@ export async function getFocusScore() {
 }
 
 // ─── getAchievements ──────────────────────────────────────────────────────────
-export async function getAchievements() {
+export async function getAchievements(targetUserId = null) {
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const uid = await resolveUserId(targetUserId, supabase);
 
-  if (authError || !user) {
+  if (!uid) {
     return { data: [], error: null };
   }
 
@@ -281,7 +287,7 @@ export async function getAchievements() {
   const { data: userAchievements, error: userAchError } = await supabase
     .from('user_achievements')
     .select('achievement_id, unlocked_at')
-    .eq('user_id', user.id);
+    .eq('user_id', uid);
 
   if (userAchError) {
     console.error('[getAchievements] user_achievements fetch error:', userAchError.message);
@@ -315,49 +321,43 @@ export async function unlockAchievements() {
     target_user_id: user.id,
   });
 
-  if (error) {
-    console.error('[unlockAchievements] RPC error:', error.message);
-    return { data: null, error: { error: 'rpc_error', message: error.message } };
-  }
-
-  return { data: { success: true }, error: null };
+  return { data: true, error: null };
 }
 
 // ─── getWeeklyHoursByWeek ─────────────────────────────────────────────────────
-export async function getWeeklyHoursByWeek(weeks = 4) {
+export async function getWeeklyHoursByWeek(weeks = 4, targetUserId = null) {
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const uid = await resolveUserId(targetUserId, supabase);
 
-  if (authError || !user) {
-    return { data: Array(weeks).fill(0), error: null };
+  if (!uid) {
+    return { data: [], error: null };
   }
-
-  const since = new Date();
-  since.setDate(since.getDate() - weeks * 7);
 
   const { data, error } = await supabase
     .from('study_sessions')
-    .select('started_at, duration_seconds')
-    .eq('user_id', user.id)
-    .not('ended_at', 'is', null)
-    .gte('started_at', since.toISOString());
+    .select('ended_at, duration_seconds')
+    .eq('user_id', uid)
+    .not('ended_at', 'is', null);
 
   if (error) {
     console.error('[getWeeklyHoursByWeek]', error.message);
-    return { data: Array(weeks).fill(0), error: null };
+    return { data: [], error: null };
   }
 
+  const weeklyHours = Array.from({ length: weeks }, () => 0);
   const now = new Date();
-  const buckets = Array(weeks).fill(0);
 
   (data || []).forEach((session) => {
-    const sessionDate = new Date(session.started_at);
-    const daysAgo = Math.floor((now.getTime() - sessionDate.getTime()) / (1000 * 60 * 60 * 24));
-    const weekIndex = weeks - 1 - Math.floor(daysAgo / 7);
+    const ended = new Date(session.ended_at);
+    const diffDays = Math.floor((now - ended) / (1000 * 60 * 60 * 24));
+    const weekIndex = Math.floor(diffDays / 7);
+
     if (weekIndex >= 0 && weekIndex < weeks) {
-      buckets[weekIndex] += (session.duration_seconds || 0) / 3600;
+      const hours = (session.duration_seconds || 0) / 3600;
+      weeklyHours[weeks - 1 - weekIndex] += hours;
     }
   });
 
-  return { data: buckets.map((h) => parseFloat(h.toFixed(1))), error: null };
+  const formatted = weeklyHours.map((h) => parseFloat(h.toFixed(1)));
+  return { data: formatted, error: null };
 }

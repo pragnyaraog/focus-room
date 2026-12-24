@@ -79,7 +79,7 @@ export default function Hero() {
                                     <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]/70"></span>
                                 </div>
                                 <span className="text-[11px] text-text-body/50 font-mono">
-                                    doubt-solver · rotational_mechanics.pdf
+                                    doubt-solver · study-material.pdf
                                 </span>
                                 <div className="w-12"></div> {/* spacer */}
                             </div>
@@ -109,7 +109,7 @@ export default function Hero() {
                                 {/* Source File Badge */}
                                 <div className="flex items-center gap-2 border border-white/10 bg-white/5 rounded-lg px-3 py-2 mt-3 text-[11px] text-text-body font-medium select-none">
                                     <span>📄</span>
-                                    <span className="font-mono text-white/80">rotational_mechanics.pdf</span>
+                                    <span className="font-mono text-white/80">study-material.pdf</span>
                                     <span className="opacity-30">•</span>
                                     <span className="text-white/55">p.142</span>
                                 </div>

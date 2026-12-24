@@ -1,45 +1,10 @@
 import React from 'react';
 import { BookOpen, AlertTriangle } from 'lucide-react';
 
-const mockSubjects = [
-  {
-    id: 1,
-    name: "Rotational Mechanics",
-    percentage: 75,
-    lastStudied: "Last studied 2 hours ago",
-    color: "bg-amber-500"
-  },
-  {
-    id: 2,
-    name: "Organic Chemistry",
-    percentage: 40,
-    lastStudied: "Last studied 5 hours ago",
-    color: "bg-emerald-500"
-  },
-  {
-    id: 3,
-    name: "Linear Algebra",
-    percentage: 90,
-    lastStudied: "Last studied Yesterday",
-    color: "bg-indigo-500"
-  },
-  {
-    id: 4,
-    name: "Thermodynamics",
-    percentage: 15,
-    lastStudied: "Last studied 3 days ago",
-    color: "bg-pink-500"
-  },
-  {
-    id: 5,
-    name: "Data Structures",
-    percentage: 60,
-    lastStudied: "Last studied 4 days ago",
-    color: "bg-cyan-500"
-  }
-];
+const mockSubjects = [];
 
 export default function ContinueStudying({ hasError = false, onRetry }) {
+  if (!hasError && mockSubjects.length === 0) return null;
   if (hasError) {
     return (
       <div className="space-y-4">

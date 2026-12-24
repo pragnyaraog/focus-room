@@ -1,21 +1,19 @@
 import React from 'react';
-import { Radio, Users, Clock, Calendar } from 'lucide-react';
+import { Radio, Users, Calendar } from 'lucide-react';
 
 export default function RoomStats({
   liveRooms = 0,
-  studentsOnline = 0,
-  startingSoon = 0,
-  todaysSessions = 0,
+  memberships = 0,
+  roomsCreatedToday = 0,
 }) {
   const stats = [
     { label: 'Live Rooms', value: liveRooms.toLocaleString(), icon: Radio },
-    { label: 'Students Online', value: studentsOnline.toLocaleString(), icon: Users },
-    { label: 'Rooms Starting Soon', value: startingSoon.toLocaleString(), icon: Clock },
-    { label: "Today's Sessions", value: todaysSessions.toLocaleString(), icon: Calendar },
+    { label: 'Room Memberships', value: memberships.toLocaleString(), icon: Users },
+    { label: "Rooms Created Today", value: roomsCreatedToday.toLocaleString(), icon: Calendar },
   ];
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
       {stats.map((stat, idx) => {
         const Icon = stat.icon;
         return (

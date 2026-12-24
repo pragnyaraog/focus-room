@@ -11,12 +11,8 @@ import {
   DropdownMenuItem
 } from '@/components/ui/dropdown-menu';
 
-const subjectColors = {
-  Physics: '#B36357',
-  Chemistry: '#E28743',
-  Mathematics: '#3B82F6',
-  'Computer Science': '#10B981',
-};
+const colors = ['#B36357', '#E28743', '#3B82F6', '#10B981', '#8B5CF6'];
+const colorFor = (value = '') => colors[[...value].reduce((sum, char) => sum + char.charCodeAt(0), 0) % colors.length];
 
 export default function NoteList({
   notes = [],
@@ -47,7 +43,7 @@ export default function NoteList({
   return (
     <div className="space-y-2">
       {notes.map((note) => {
-        const subjectColor = subjectColors[note.subject] || '#737171';
+        const subjectColor = colorFor(note.subject);
         
         return (
           <div

@@ -26,7 +26,7 @@ export default function TaskSidebar({
       title,
       priority: 'medium',
       dueDate: new Date(), // default to today
-      subject: 'General',
+      subject: '',
       completed: false
     };
     onAddTask(newTask);

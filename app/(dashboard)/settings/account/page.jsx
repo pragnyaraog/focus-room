@@ -1,1 +1,5 @@
-export default function Dummy() { return <div>Under Construction</div> }
+import { redirect } from 'next/navigation';
+
+export default function AccountSettingsPage() {
+  redirect('/settings?security=1');
+}

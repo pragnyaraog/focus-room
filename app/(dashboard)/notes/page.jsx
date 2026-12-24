@@ -3,7 +3,8 @@ import NotesShell from '@/components/notes/NotesShell';
 import { createClient } from '@/lib/supabase/server';
 import { normaliseNote } from '@/lib/supabase/queries/notes';
 
-export default async function NotesPage() {
+export default async function NotesPage({ searchParams }) {
+  const study = (await searchParams)?.study;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -24,9 +25,9 @@ export default async function NotesPage() {
   }
 
   return (
-    <div className="bg-[#0D0F12] blueprint-grid min-h-full p-4 md:p-6 text-[#FDFDFD]">
+    <div className="bg-transparent min-h-full p-4 md:p-6 text-[#FDFDFD]">
       <div className="max-w-[1400px] mx-auto">
-        <NotesShell initialNotes={initialNotes} />
+        <NotesShell initialStudyId={typeof study === 'string' ? study : null} initialNotes={initialNotes} />
       </div>
     </div>
   );

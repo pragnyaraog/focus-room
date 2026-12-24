@@ -1,13 +1,14 @@
 "use client";
 
 import React from 'react';
-import { Sparkles, Languages, Calendar, Send, CheckCircle2, UserPlus, UserCheck, UserX, Clock, MessageCircle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { User, Sparkles, Languages, Calendar, Send, CheckCircle2, UserPlus, UserCheck, UserX, Clock, MessageCircle } from 'lucide-react';
 import Avatar from '../common/Avatar';
 
 export default function MatchDetailPanel({
   student,
   onSchedule,
-  onFollow,
+  onRespond,
   relationship = 'none',      // 'none' | 'request_sent' | 'request_received' | 'partners'
   requestId = null,
   onSendRequest,
@@ -18,6 +19,7 @@ export default function MatchDetailPanel({
   onChat,
   actionLoading = false,
 }) {
+  const router = useRouter();
   if (!student) {
     return (
       <div className="rounded-xl border border-[#2A2D33] bg-[#1D1D22] p-10 flex items-center justify-center text-center min-h-[340px]">
@@ -32,26 +34,44 @@ export default function MatchDetailPanel({
   const isPartner = relationship === 'partners';
   const isRequestSent = relationship === 'request_sent';
   const isRequestReceived = relationship === 'request_received';
+  const targetId = student.user_id;
+
+  const handleProfileClick = () => {
+    if (targetId) {
+      router.push(`/profile/${targetId}`);
+    }
+  };
 
   return (
     <div className="rounded-xl border border-[#2A2D33] bg-[#1D1D22] p-6">
       <div className="flex flex-col items-center text-center mb-5">
-        <Avatar
-          name={student.name}
-          colorClass={student.avatarColor}
-          online={student.online}
-          size="lg"
-        />
-        <h3 className="mt-3.5 text-base font-bold text-[#FDFDFD]">
+        {/* Click Avatar to view user profile */}
+        <div
+          onClick={handleProfileClick}
+          title="View user profile"
+          className="cursor-pointer hover:scale-105 transition-transform"
+        >
+          <Avatar
+            name={student.name}
+            colorClass={student.avatarColor}
+            online={student.online}
+            size="lg"
+          />
+        </div>
+
+        {/* Click Name to view user profile */}
+        <h3
+          onClick={handleProfileClick}
+          title="View user profile"
+          className="mt-3.5 text-base font-bold text-[#FDFDFD] hover:text-[#B36357] hover:underline underline-offset-2 transition-colors cursor-pointer"
+        >
           {student.name}
         </h3>
-        <p className="text-[11px] text-[#9E9B9A] mt-0.5 font-medium">
-          {student.timezone} · Exam: {student.exam}
-        </p>
-        <div className="mt-3 flex items-center justify-center gap-2 flex-wrap">
+
+        <div className="mt-3 flex items-center justify-center">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#8B5CF6]/15 text-[#8B5CF6] px-3.5 py-1.5 text-xs font-semibold select-none">
             <Sparkles className="h-3.5 w-3.5 text-[#8B5CF6]" />
-            {student.match}% Compatibility Score
+            {student.match === null ? 'Score unavailable' : `${student.match}% compatibility`}
           </span>
           {isPartner && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#22C55E]/15 text-[#22C55E] px-2.5 py-1 text-[10px] font-semibold select-none">
@@ -109,20 +129,6 @@ export default function MatchDetailPanel({
         </p>
       </div>
 
-      <div className="space-y-2.5 mb-5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-[#737171] font-medium">Language:</span>
-          <span className="flex items-center gap-1.5 text-[#FDFDFD] font-semibold">
-            <Languages className="h-3.5 w-3.5 text-[#737171]" />
-            {student.language}
-          </span>
-        </div>
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-[#737171] font-medium">Availability:</span>
-          <span className="text-[#FDFDFD] font-semibold">{student.availability}</span>
-        </div>
-      </div>
-
       {/* Strengths */}
       <div className="mb-6">
         <p className="text-xs text-[#737171] mb-2 font-medium">Strengths:</p>
@@ -142,20 +148,11 @@ export default function MatchDetailPanel({
       <div className="space-y-2">
         {/* Study session button — always visible */}
         <button
-          onClick={() => onSchedule(student)}
-          className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#B36357] hover:bg-[#C96C5E] py-2.5 text-xs font-bold text-[#0D0F12] transition duration-150 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
+          onClick={handleProfileClick}
+          className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#2A2D33] hover:border-[#B36357]/60 hover:bg-[#1D1D22] py-2.5 text-xs font-bold text-[#FDFDFD] hover:text-[#B36357] transition duration-150 outline-none"
         >
-          {isInvited ? (
-            <>
-              <Send className="h-3.5 w-3.5" />
-              Open Study Session
-            </>
-          ) : (
-            <>
-              <Calendar className="h-3.5 w-3.5" />
-              Schedule Study Session
-            </>
-          )}
+          <User className="h-3.5 w-3.5" />
+          View Full Profile
         </button>
 
         {/* Partner request buttons — driven by relationship state */}
@@ -171,7 +168,7 @@ export default function MatchDetailPanel({
               </button>
             )}
             <button
-              onClick={() => onRemovePartner && onRemovePartner(student.id)}
+              onClick={() => onRemovePartner && onRemovePartner(student.user_id)}
               disabled={actionLoading}
               className="flex-1 flex items-center justify-center gap-1.5 rounded-lg border border-[#2A2D33] hover:border-red-500/30 py-2 text-xs font-semibold text-[#9E9B9A] hover:text-red-400 transition duration-150 disabled:opacity-50"
             >
@@ -221,6 +218,21 @@ export default function MatchDetailPanel({
           >
             <UserPlus className="h-3.5 w-3.5" />
             Add Study Partner
+          </button>
+        )}
+        {student.canRespond && (
+          <div className="flex gap-2">
+            <button type="button" onClick={() => onRespond(student, true)}>Accept invitation</button>
+            <button type="button" onClick={() => onRespond(student, false)}>Decline invitation</button>
+          </div>
+        )}
+        {student.status === 'accepted' && (
+          <button
+            onClick={() => onSchedule(student)}
+            className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#B36357] py-2.5 text-xs font-bold text-[#0D0F12]"
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            Create private study room
           </button>
         )}
       </div>

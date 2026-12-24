@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import OverviewTab from './OverviewTab';
 import ActivityTab from './ActivityTab';
@@ -8,6 +8,8 @@ import AnalyticsTab from './AnalyticsTab';
 import AchievementsTab from './AchievementsTab';
 
 export default function ProfileTabs({ isLoading = false, profile = null }) {
+  const userId = profile?.id || null;
+
   if (isLoading) {
     return (
       <div className="mt-8">
@@ -43,15 +45,15 @@ export default function ProfileTabs({ isLoading = false, profile = null }) {
         </TabsContent>
         
         <TabsContent value="activity">
-          <ActivityTab />
+          <ActivityTab userId={userId} />
         </TabsContent>
         
         <TabsContent value="analytics">
-          <AnalyticsTab />
+          <AnalyticsTab userId={userId} />
         </TabsContent>
         
         <TabsContent value="achievements">
-          <AchievementsTab />
+          <AchievementsTab userId={userId} />
         </TabsContent>
       </Tabs>
     </div>

@@ -4,10 +4,10 @@ import React, { useState } from "react"
 import Link from "next/link"
 
 const cohortData = [
-    { subject: "Rotational Mechanics", pct: 78, color: "bg-red-500" },
-    { subject: "Thermodynamics", pct: 54, color: "bg-amber-400" },
-    { subject: "Optics", pct: 31, color: "bg-emerald-500" },
-    { subject: "Electrostatics", pct: 22, color: "bg-emerald-500" },
+    { subject: "Topic A", pct: 78, color: "bg-red-500" },
+    { subject: "Topic B", pct: 54, color: "bg-amber-400" },
+    { subject: "Topic C", pct: 31, color: "bg-emerald-500" },
+    { subject: "Topic D", pct: 22, color: "bg-emerald-500" },
 ]
 
 const features = [
@@ -47,7 +47,7 @@ export default function ForInstitutions() {
     }
 
     return (
-        <div className="grid-bg">
+        <div className="bg-transparent">
 
             {/* ── HERO ── */}
             <section className="pt-32 pb-16 md:pt-40 md:pb-24 relative overflow-hidden">
@@ -71,7 +71,7 @@ export default function ForInstitutions() {
                             </h1>
 
                             <p className="text-base sm:text-lg text-[#8B94A7] max-w-lg leading-relaxed mb-8">
-                                Roll studyroom out to a batch or an entire institute — instructors upload the material once, and every study room in the cohort is grounded in it.
+                                Roll AI FocusRoom out to a batch or an entire institute — instructors upload the material once, and every study room in the cohort is grounded in it.
                             </p>
 
                             <div className="flex flex-wrap gap-4">
@@ -93,8 +93,8 @@ export default function ForInstitutions() {
                         <div className="lg:col-span-5">
                             <div className="rounded-2xl border border-white/10 bg-[#12172A]/80 backdrop-blur-sm p-6 shadow-2xl">
                                 <div className="flex items-center justify-between mb-6">
-                                    <span className="text-sm font-semibold text-white">Cohort weak-subject report</span>
-                                    <span className="text-[11px] text-[#8B94A7]/50 font-mono">JEE Batch · 2026</span>
+                                <span className="text-sm font-semibold text-white">Cohort topic overview</span>
+                                    <span className="text-[11px] text-[#8B94A7]/50 font-mono">Learning group</span>
                                 </div>
                                 <div className="flex flex-col gap-4">
                                     {cohortData.map((item) => (
@@ -244,7 +244,7 @@ export default function ForInstitutions() {
                                             <label className="text-xs font-medium text-white/60">Anything specific you're solving for?</label>
                                             <textarea
                                                 rows={3}
-                                                placeholder="e.g. tracking which topics our JEE batch is weak on"
+                                                placeholder="e.g. tracking which topics our learning group is weak on"
                                                 value={formData.message}
                                                 onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                                                 className="px-4 py-3 rounded-xl border border-white/8 bg-[#0A0E1A]/70 text-white text-sm placeholder:text-[#8B94A7]/35 focus:outline-none focus:border-[#FF8E72]/40 transition-colors resize-none"

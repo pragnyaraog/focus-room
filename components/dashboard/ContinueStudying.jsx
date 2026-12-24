@@ -9,6 +9,7 @@ const difficultyConfig = {
 };
 
 export default function ContinueStudying() {
+  if (studySubjects.length === 0) return null;
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">

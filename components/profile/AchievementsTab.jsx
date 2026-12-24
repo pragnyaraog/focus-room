@@ -5,11 +5,6 @@ import { Flame, Clock, Users, Moon, Sun, Award, Star, Trophy, BookOpen, Zap, Tar
 import AchievementBadge from './AchievementBadge';
 import { getAchievements } from '@/app/actions/profile-analytics';
 
-/**
- * Maps the `icon` string stored in the achievements table to a Lucide icon component.
- * The icon field should match one of these keys (case-insensitive).
- * Falls back to Award if the icon code is unrecognized.
- */
 const ICON_MAP = {
   flame: Flame,
   fire: Flame,
@@ -38,23 +33,21 @@ const ICON_MAP = {
 function resolveIcon(iconCode) {
   if (!iconCode) return Award;
   const key = iconCode.toLowerCase().trim();
-  // Try exact match first
   if (ICON_MAP[key]) return ICON_MAP[key];
-  // Try partial match
   for (const [mapKey, component] of Object.entries(ICON_MAP)) {
     if (key.includes(mapKey) || mapKey.includes(key)) return component;
   }
   return Award;
 }
 
-export default function AchievementsTab() {
+export default function AchievementsTab({ userId = null }) {
   const [loading, setLoading] = useState(true);
   const [achievements, setAchievements] = useState([]);
 
   useEffect(() => {
     async function fetchAchievements() {
       try {
-        const { data } = await getAchievements();
+        const { data } = await getAchievements(userId);
         if (data) {
           setAchievements(data);
         }
@@ -65,7 +58,7 @@ export default function AchievementsTab() {
       }
     }
     fetchAchievements();
-  }, []);
+  }, [userId]);
 
   return (
     <div className="space-y-6">

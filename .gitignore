@@ -1,10 +1,44 @@
-.next/
+# Dependencies and framework/build output
 node_modules/
-.env.local
-.env*.local
 .vercel/
+.next/
+.next-*/
+out/
+dist/
+build/
+coverage/
+.turbo/
 *.tsbuildinfo
+
+# Local environment files and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+service-account*.json
+
+# Private logs and local runtime/test artifacts
 logs/
 *.log
-.next/
-out/
+*.log.*
+playwright-report/
+test-results/
+supabase/.temp/
+database/inspection/*.json
+database/inspection/*.dump
+/database/inspection/supabase-export.sql
+scratch/
+
+# Generated review bundles (the source documentation remains available)
+/phase*-review.zip
+/phase*-review.zip.sha256
+
+# Operating system/editor debris
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

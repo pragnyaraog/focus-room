@@ -45,7 +45,7 @@ export function Toaster() {
             transition-all duration-300 animate-in slide-in-from-bottom-4
             ${t.variant === 'destructive'
               ? 'border-red-500/20 bg-[#1a0a0a] text-red-400'
-              : 'border-white/10 bg-[#12172A] text-white'
+              : 'border-[#2A2D33] bg-[#1D1D22] text-white'
             }
           `}
         >

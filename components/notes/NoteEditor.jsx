@@ -246,7 +246,7 @@ export default function NoteEditor({
     setShowSummaryPanel(true);
 
     try {
-      const result = await summarizeNote({ content, title: title || 'Untitled Note', subject });
+      const result = await summarizeNote({ noteId: note.id, draftContent: content });
       if (result.success) setSummaryText(result.summary);
       else setSummaryError(result.error || 'Gemini could not generate a summary. Please try again.');
     } catch {
@@ -423,6 +423,7 @@ export default function NoteEditor({
               <span className="text-[10px] text-[#737171] font-semibold uppercase tracking-wider shrink-0">Subject</span>
               <input
                 type="text"
+                aria-label="Note subject"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="e.g. Physics, History, Math..."

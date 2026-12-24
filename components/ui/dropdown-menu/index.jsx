@@ -75,13 +75,13 @@ export function DropdownMenuContent({ children, className = '', align = 'end', s
   );
 }
 
-export function DropdownMenuItem({ children, onClick, className = '', destructive = false, inset = false, ...props }) {
+export function DropdownMenuItem({ children, onClick, closeOnClick = true, className = '', destructive = false, inset = false, ...props }) {
   const { setOpen } = useContext(DropdownContext);
 
   const handleClick = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    setOpen(false);
+    if (closeOnClick) setOpen(false);
     onClick?.(e);
   };
 

@@ -1,364 +1,145 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
-import { createClient as createAdminClient } from '@supabase/supabase-js';
-import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { createClient as createIsolatedClient } from '@supabase/supabase-js';
+import { createAuthClient } from '@/lib/supabase/server';
+import { getSupabaseConfig } from '@/lib/supabase/config';
+import { isUuid } from '@/lib/security/access';
+import { isFreshMfa, normalizeEmail, passwordError, safeDestination } from '@/lib/auth/rules';
+import { verifiedIdentity } from '@/lib/auth/provider';
+import { issueRecovery, hasRecovery, recoveryCookie } from '@/lib/auth/recovery';
+import { appOrigin } from '@/lib/auth/origin';
 
-/**
- * User-Agent parser helper
- */
-function parseUserAgent(ua) {
-  if (!ua) return 'Browser Session';
+const fail = (error) => ({ error });
 
-  let browser = 'Browser';
-  if (ua.includes('Firefox/')) browser = 'Firefox';
-  else if (ua.includes('Edg/')) browser = 'Edge';
-  else if (ua.includes('Chrome/')) browser = 'Chrome';
-  else if (ua.includes('Safari/') && !ua.includes('Chrome/')) browser = 'Safari';
-
-  let os = 'Unknown OS';
-  if (ua.includes('Mac OS X') || ua.includes('Macintosh')) os = 'macOS';
-  else if (ua.includes('iPhone') || ua.includes('iPad')) os = 'iOS';
-  else if (ua.includes('Windows')) os = 'Windows';
-  else if (ua.includes('Android')) os = 'Android';
-  else if (ua.includes('Linux')) os = 'Linux';
-
-  return `${browser} on ${os}`;
+async function context() {
+  const client = await createAuthClient();
+  return { client, ...await verifiedIdentity(client.auth) };
 }
 
-// ─── changePassword ───────────────────────────────────────────────────────────
-/**
- * Verifies current password first via sign-in check, then updates password to newPassword.
- */
-export async function changePassword(currentPassword, newPassword) {
-  if (!currentPassword || !newPassword) {
-    return { data: null, error: { message: 'Current and new password are required.' } };
-  }
-
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user || !user.email) {
-    return { data: null, error: { message: 'You must be signed in.' } };
-  }
-
-  // 1. Verify current password
-  const { error: signInError } = await supabase.auth.signInWithPassword({
-    email: user.email,
-    password: currentPassword,
+async function provePassword(user, password) {
+  if (!user.email || typeof password !== 'string' || !password || password.length > 1024) return false;
+  const { url, anonKey } = getSupabaseConfig();
+  const proof = createIsolatedClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-
-  if (signInError) {
-    return { data: null, error: { message: signInError.message || 'Current password is incorrect.' } };
-  }
-
-  // 2. Update password
-  const { data, error: updateError } = await supabase.auth.updateUser({
-    password: newPassword,
-  });
-
-  if (updateError) {
-    console.error('[changePassword] error:', updateError.message);
-    return { data: null, error: { message: updateError.message } };
-  }
-
-  return { data: { success: true }, error: null };
+  const { data, error } = await proof.auth.signInWithPassword({ email: user.email, password });
+  if (error || !data.session) return false;
+  const revoked = await proof.auth.signOut({ scope: 'local' });
+  return data.user?.id === user.id && !revoked.error;
 }
 
-// ─── MFA Actions ─────────────────────────────────────────────────────────────
-
-/**
- * Gets MFA factors list for current user
- */
-export async function getMFAStatus() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: { enabled: false, factors: [] }, error: null };
-  }
-
-  const { data, error } = await supabase.auth.mfa.listFactors();
-
-  if (error) {
-    console.error('[getMFAStatus] error:', error.message);
-    return { data: { enabled: false, factors: [] }, error: null };
-  }
-
-  const verifiedTotp = (data?.totp || []).filter(f => f.status === 'verified');
-  return {
-    data: {
-      enabled: verifiedTotp.length > 0,
-      factors: data?.totp || [],
-      verifiedFactorId: verifiedTotp[0]?.id || null,
-    },
-    error: null,
-  };
+async function canChange(account, password) {
+  if (account.status !== 'verified' || await hasRecovery((await cookies()).get(recoveryCookie)?.value, account.claims)) return false;
+  if (account.user.factors?.some(({ status }) => status === 'verified')) return isFreshMfa(account.claims);
+  return provePassword(account.user, password);
 }
 
-/**
- * Enrolls a TOTP factor for 2FA
- */
-export async function enrollMFA() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: null, error: { message: 'You must be signed in.' } };
-  }
-
-  const { data, error } = await supabase.auth.mfa.enroll({
-    factorType: 'totp',
-  });
-
-  if (error) {
-    console.error('[enrollMFA] error:', error.message);
-    return { data: null, error: { message: error.message } };
-  }
-
-  return {
-    data: {
-      factorId: data.id,
-      qrCode: data.totp?.qr_code,
-      secret: data.totp?.secret,
-      uri: data.totp?.uri,
-    },
-    error: null,
-  };
+export async function changePassword(_state, form) {
+  const newPassword = form.get('password');
+  const error = passwordError(newPassword, form.get('confirm'));
+  if (error) return fail(error);
+  const account = await context();
+  const current = form.get('current');
+  if (!await canChange(account, current)) return fail('Confirm your current password or verify an authenticator code again.');
+  const attributes = { password: newPassword };
+  if (typeof current === 'string' && current) attributes.current_password = current;
+  const nonce = form.get('nonce');
+  if (typeof nonce === 'string' && /^\d{6}$/.test(nonce)) attributes.nonce = nonce;
+  const result = await account.client.auth.updateUser(attributes);
+  if (result.error) return fail('Password could not be changed. Check your current password and account requirements.');
+  const revoked = await account.client.auth.signOut({ scope: 'others' });
+  return revoked.error ? fail('Password changed, but other sessions could not be revoked.') : { message: 'Password changed. Other refresh sessions were revoked.' };
 }
 
-/**
- * Verifies a TOTP factor using a challenge + 6-digit code
- */
-export async function verifyMFA({ factorId, code }) {
-  if (!factorId || !code) {
-    return { data: null, error: { message: 'Factor ID and verification code are required.' } };
-  }
-
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: null, error: { message: 'You must be signed in.' } };
-  }
-
-  // 1. Create challenge
-  const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({
-    factorId,
-  });
-
-  if (challengeError) {
-    console.error('[verifyMFA] challenge error:', challengeError.message);
-    return { data: null, error: { message: challengeError.message } };
-  }
-
-  // 2. Verify code
-  const { data: verifyData, error: verifyError } = await supabase.auth.mfa.verify({
-    factorId,
-    challengeId: challengeData.id,
-    code,
-  });
-
-  if (verifyError) {
-    console.error('[verifyMFA] verify error:', verifyError.message);
-    return { data: null, error: { message: verifyError.message } };
-  }
-
-  revalidatePath('/settings');
-  return { data: { success: true }, error: null };
+export async function requestPasswordNonce(_state, form) {
+  const account = await context();
+  if (!await canChange(account, form.get('current'))) return fail('Reauthenticate before requesting a password-change code.');
+  const { error } = await account.client.auth.reauthenticate();
+  return error ? fail('Could not send an email code. Try again later.') : { message: 'Check your inbox for a password-change code.' };
 }
 
-/**
- * Unenrolls a TOTP factor
- */
-export async function unenrollMFA(factorId) {
-  if (!factorId) {
-    return { data: null, error: { message: 'Factor ID is required.' } };
-  }
-
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: null, error: { message: 'You must be signed in.' } };
-  }
-
-  const { data, error } = await supabase.auth.mfa.unenroll({
-    factorId,
-  });
-
-  if (error) {
-    console.error('[unenrollMFA] error:', error.message);
-    return { data: null, error: { message: error.message } };
-  }
-
-  revalidatePath('/settings');
-  return { data: { success: true }, error: null };
+export async function changeEmail(_state, form) {
+  const email = normalizeEmail(form.get('email'));
+  if (!email) return fail('Enter a valid new email address.');
+  const account = await context();
+  if (!await canChange(account, form.get('current'))) return fail('Confirm your current password or verify an authenticator code again.');
+  const result = await account.client.auth.updateUser({ email }, { emailRedirectTo: appOrigin() + '/auth/confirm' });
+  if (result.error) return fail('The email change could not be requested.');
+  return { message: 'Email change requested. Follow the confirmation instructions sent by your provider.' };
 }
 
-// ─── User Sessions Actions ───────────────────────────────────────────────────
-
-/**
- * Logs the current device session into `user_sessions`.
- * Sets `is_current = true` for this device, and `is_current = false` for other sessions of this user.
- */
-export async function logCurrentSession(userAgent) {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: null, error: { message: 'You must be signed in.' } };
+export async function enrollMfa(_state, form) {
+  const account = await context();
+  if (account.status !== 'verified' || await hasRecovery((await cookies()).get(recoveryCookie)?.value, account.claims)) {
+    return fail('Sign in normally and complete MFA first.');
   }
-
-  const deviceLabel = parseUserAgent(userAgent);
-
-  // Set all existing sessions for this user to is_current = false
-  await supabase
-    .from('user_sessions')
-    .update({ is_current: false })
-    .eq('user_id', user.id);
-
-  // Check if session row with same device_label exists
-  const { data: existing } = await supabase
-    .from('user_sessions')
-    .select('id')
-    .eq('user_id', user.id)
-    .eq('device_label', deviceLabel)
-    .maybeSingle();
-
-  if (existing) {
-    const { data: updated, error: updateErr } = await supabase
-      .from('user_sessions')
-      .update({
-        is_current: true,
-        last_active_at: new Date().toISOString(),
-      })
-      .eq('id', existing.id)
-      .select()
-      .single();
-
-    if (updateErr) {
-      console.error('[logCurrentSession] update error:', updateErr.message);
-      return { data: null, error: { message: updateErr.message } };
+  if (account.claims.aal === 'aal2' ? !isFreshMfa(account.claims) : !await provePassword(account.user, form.get('current'))) {
+    // An OAuth-only account may enroll after a recent interactive provider login.
+    const now = Date.now() / 1000;
+    if (account.claims.aal === 'aal2' || !account.claims.amr?.some(({ method, timestamp }) =>
+        method === 'oauth' && timestamp <= now && now - timestamp <= 300)) {
+      return fail('Reauthenticate before adding an authenticator.');
     }
-
-    return { data: updated, error: null };
-  } else {
-    const { data: inserted, error: insertErr } = await supabase
-      .from('user_sessions')
-      .insert({
-        user_id: user.id,
-        device_label: deviceLabel,
-        is_current: true,
-        last_active_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
-
-    if (insertErr) {
-      console.error('[logCurrentSession] insert error:', insertErr.message);
-      return { data: null, error: { message: insertErr.message } };
-    }
-
-    return { data: inserted, error: null };
   }
+  const { data, error } = await account.client.auth.mfa.enroll({ factorType: 'totp' });
+  if (error || !data?.totp) return fail('Could not enroll an authenticator.');
+  const qr = data.totp.qr_code;
+  if (typeof qr !== 'string' || !qr.startsWith('data:image/svg+xml;')) return fail('Authenticator QR code unavailable.');
+  return { factorId: data.id, qr };
 }
 
-/**
- * Fetches user_sessions ordered by last_active_at desc.
- */
-export async function getUserSessions() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: [], error: null };
+export async function verifyMfa(_state, form) {
+  const factorId = form.get('factor');
+  const code = form.get('code');
+  if (!isUuid(factorId) || typeof code !== 'string' || !/^\d{6}$/.test(code)) return fail('Enter a six-digit authenticator code.');
+  const account = await context();
+  if (!['mfa', 'verified'].includes(account.status)) return fail('Sign in before verifying a code.');
+  const jar = await cookies();
+  const recovering = await hasRecovery(jar.get(recoveryCookie)?.value, account.claims);
+  const { data, error } = await account.client.auth.mfa.challengeAndVerify({ factorId, code });
+  if (error || !data) return fail('The code is invalid or expired. Try the current code.');
+  const identity = await verifiedIdentity(account.client.auth);
+  if (identity.status !== 'verified' || identity.claims.aal !== 'aal2') return fail('Could not verify this MFA session.');
+  if (recovering && identity.user.id === account.user.id) {
+    // Preserve the original expiration even if the provider rotates the session identifier.
+    const expiry = Number(jar.get(recoveryCookie).value.split('.')[2]);
+    jar.set(recoveryCookie, await issueRecovery(identity.claims, expiry - 600_000), {
+      path: '/', httpOnly: true, sameSite: 'lax', secure: appOrigin().startsWith('https:'),
+      maxAge: Math.max(0, Math.floor((expiry - Date.now()) / 1000)),
+    });
+    redirect('/reset-password');
   }
-
-  const { data, error } = await supabase
-    .from('user_sessions')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('last_active_at', { ascending: false });
-
-  if (error) {
-    console.error('[getUserSessions] error:', error.message);
-    return { data: [], error: null };
-  }
-
-  return { data: data || [], error: null };
+  redirect(safeDestination(form.get('next')));
 }
 
-/**
- * Revokes a user_session row by deleting it from `user_sessions`.
- *
- * NOTE: Fully invalidating the actual Supabase auth session server-side
- * requires the Admin API (supabase.auth.admin.signOut(sessionId)) or revoking refresh tokens.
- * Deleting the row from user_sessions removes it from the displayed active sessions list.
- */
-export async function revokeSession(sessionId) {
-  if (!sessionId) {
-    return { data: null, error: { message: 'Session ID is required.' } };
+export async function removeMfa(_state, form) {
+  const id = form.get('factor');
+  if (!isUuid(id)) return fail('Choose an authenticator.');
+  const account = await context();
+  if (account.status !== 'verified' || await hasRecovery((await cookies()).get(recoveryCookie)?.value, account.claims)) {
+    return fail('Sign in normally and complete MFA first.');
   }
-
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: null, error: { message: 'You must be signed in.' } };
+  const factor = account.user.factors?.find(({ id: factorId }) => factorId === id);
+  if (!factor || (factor.status === 'verified' && !isFreshMfa(account.claims))) {
+    return fail('Verify an authenticator code again before removing a verified factor.');
   }
-
-  const { error } = await supabase
-    .from('user_sessions')
-    .delete()
-    .eq('id', sessionId)
-    .eq('user_id', user.id);
-
-  if (error) {
-    console.error('[revokeSession] error:', error.message);
-    return { data: null, error: { message: error.message } };
-  }
-
-  revalidatePath('/settings');
-  return { data: { success: true }, error: null };
+  const { error } = await account.client.auth.mfa.unenroll({ factorId: id });
+  if (error) return fail('Authenticator could not be removed.');
+  redirect('/settings?security=updated');
 }
 
-// ─── deleteAccount ────────────────(Secure Server-Only Route)─────────────────
-
-/**
- * Uses the Service Role Key server-side to delete the currently authenticated user
- * via Supabase Admin API (`supabase.auth.admin.deleteUser`).
- * Verifies requesting user ID server-side before executing delete.
- */
-export async function deleteAccount() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: null, error: { message: 'You must be signed in to delete your account.' } };
-  }
-
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-  if (!serviceRoleKey || !supabaseUrl) {
-    console.error('[deleteAccount] Service role key or Supabase URL missing.');
-    return { data: null, error: { message: 'Server configuration error.' } };
-  }
-
-  // Create admin client with service role key
-  const adminSupabase = createAdminClient(supabaseUrl, serviceRoleKey);
-
-  // Delete user from auth.users (cascades to public tables)
-  const { error: deleteError } = await adminSupabase.auth.admin.deleteUser(user.id);
-
-  if (deleteError) {
-    console.error('[deleteAccount] admin delete error:', deleteError.message);
-    return { data: null, error: { message: deleteError.message } };
-  }
-
-  // Sign out user session
-  await supabase.auth.signOut();
-
-  return { data: { success: true }, error: null };
+export async function endSessions(scope, _state, form) {
+  if (!['others', 'global'].includes(scope)) return fail('Invalid sign-out scope.');
+  const client = await createAuthClient();
+  const account = { client, ...await verifiedIdentity(client.auth) };
+  if (!await canChange(account, form?.get('current'))) return fail('Reauthenticate before revoking sessions.');
+  const { error } = await client.auth.signOut({ scope });
+  if (error) return fail('Sign-out could not be completed.');
+  if (scope === 'others') return { message: 'Other refresh sessions were revoked. Issued access tokens expire normally.' };
+  const jar = await cookies();
+  jar.delete(recoveryCookie);
+  jar.delete('focusroom-oauth-next');
+  redirect('/login?notice=signed-out');
 }

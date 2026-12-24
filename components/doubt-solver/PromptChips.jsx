@@ -3,10 +3,10 @@
 import React from 'react';
 
 const SUGGESTIONS = [
-  'Explain photosynthesis simply',
-  'Solve this integral: ∫ x sin(x) dx',
-  'Summarize this chapter on thermodynamics',
-  'Why does SN1 favor tertiary carbons?',
+  'Explain a key idea in simple terms',
+  'Help me solve this step by step',
+  'Summarize the selected material',
+  'What should I review next?',
 ];
 
 export default function PromptChips({ onSelectChip }) {

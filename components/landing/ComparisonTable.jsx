@@ -15,7 +15,7 @@ export default function ComparisonTable() {
             highlight: false,
         },
         {
-            platform: "studyroom",
+            platform: "AI FocusRoom",
             gives: "Matching + RAG + memory + analytics",
             missing: "— that's the point",
             highlight: true,

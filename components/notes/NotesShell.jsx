@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useTransition, useCallback } from 'react';
 import NotesFilterSidebar from './NotesFilterSidebar';
+import StudyNotes from './StudyNotes';
 import NotesToolbar from './NotesToolbar';
 import NoteList from './NoteList';
 import NoteEditor from './NoteEditor';
@@ -18,19 +19,10 @@ import {
   getMyNotes,
 } from '@/app/actions/notes';
 
-// Generate a deterministic color for any subject name
-const SUBJECT_PALETTE = [
-  '#B36357', '#E28743', '#3B82F6', '#10B981',
-  '#8B5CF6', '#EC4899', '#F59E0B', '#14B8A6',
-  '#EF4444', '#6366F1',
-];
-function subjectColor(name) {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  return SUBJECT_PALETTE[Math.abs(hash) % SUBJECT_PALETTE.length];
-}
+const SUBJECT_COLORS = ['#B36357', '#E28743', '#3B82F6', '#10B981', '#8B5CF6'];
+const subjectColor = (name) => SUBJECT_COLORS[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % SUBJECT_COLORS.length];
 
-export default function NotesShell({ initialNotes = [], initialNoteId = null }) {
+export default function NotesShell({ initialNotes = [], initialNoteId = null, initialStudyId = null }) {
   // Main states
   const [notes, setNotes] = useState(initialNotes);
   const [activeNoteId, setActiveNoteId] = useState(initialNoteId);
@@ -183,15 +175,13 @@ export default function NotesShell({ initialNotes = [], initialNoteId = null }) 
     shared: notes.filter(n => n.shared).length
   };
 
-  // ── Dynamic subjects derived from actual notes ───────────────────────────
-  const subjectsWithCounts = Array.from(
-    notes.reduce((map, n) => {
-      const name = (n.subject || '').trim();
-      if (!name) return map;
-      map.set(name, (map.get(name) || 0) + 1);
-      return map;
-    }, new Map())
-  ).map(([name, count]) => ({ name, count, color: subjectColor(name) }));
+  const subjectCounts = new Map();
+  notes.forEach((note) => {
+    const name = note.subject?.trim();
+    if (name) subjectCounts.set(name, (subjectCounts.get(name) || 0) + 1);
+  });
+  const subjectsWithCounts = [...subjectCounts].sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, count]) => ({ name, count, color: subjectColor(name) }));
 
   // ── Filtering + Searching logic ───────────────────────────────────────────
   const filteredNotes = notes.filter(note => {
@@ -326,6 +316,8 @@ export default function NotesShell({ initialNotes = [], initialNoteId = null }) 
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           isSidebarOpen={isSidebarOpen}
         />
+
+        <StudyNotes key={initialStudyId} initialId={initialStudyId} />
 
         {/* Notes Grid/List Renders */}
         {filteredNotes.length > 0 ? (

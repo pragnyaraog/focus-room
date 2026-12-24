@@ -6,7 +6,7 @@ export default function Logo({ expanded = true, className = "" }) {
             {/* Wordmark */}
             {expanded && (
                 <span className="font-bold text-[20px] tracking-tight text-white font-sans">
-                    study<span className="text-[#FF8E72]">room</span>
+                    AI Focus<span className="text-[#FF8E72]">Room</span>
                 </span>
             )}
         </div>

@@ -16,29 +16,9 @@ export default function CodeBlock({ code = '', language = 'text' }) {
     }
   };
 
-  // Simple keyword syntax highlighting for cosmetic polish
-  const highlightCode = (rawCode) => {
-    const keywords = /\b(const|let|function|return|import|export|class|def|from|if|else|for|while|solid|hollow|derive|calculate)\b/g;
-    const formulas = /\b(I|M|R|a|F|m|T)\b/g;
-    const numbers = /\b(\d+(\.\d+)?)\b/g;
-    const comments = /(\/\/.*)/g;
-
-    let html = rawCode
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
-    // Highlight comments first
-    html = html.replace(comments, '<span class="text-[#737171]">$1</span>');
-    // Highlight numbers
-    html = html.replace(numbers, '<span class="text-[#D98B7D] font-semibold">$1</span>');
-    // Highlight keywords
-    html = html.replace(keywords, '<span class="text-[#8B5CF6] font-bold">$1</span>');
-    // Highlight formulas
-    html = html.replace(formulas, '<span class="text-[#B36357] font-semibold">$1</span>');
-
-    return <code dangerouslySetInnerHTML={{ __html: html }} />;
-  };
+  const highlightCode = (rawCode) => rawCode.split(/(\/\/[^\n]*|\b(?:const|let|function|return|import|export|class|def|from|if|else|for|while)\b|\b\d+(?:\.\d+)?\b)/g)
+    .map((part, index) => index % 2 === 0 ? part
+      : <span key={index} className={part.startsWith('//') ? 'text-[#737171]' : 'text-[#D98B7D]'}>{part}</span>);
 
   return (
     <div className="relative group rounded-xl border border-[#2A2D33] bg-[#151517] overflow-hidden my-3">
@@ -66,7 +46,7 @@ export default function CodeBlock({ code = '', language = 'text' }) {
 
       {/* Code Pre Area */}
       <pre className="p-4 overflow-x-auto text-[11px] font-mono text-[#9E9B9A] leading-relaxed select-text">
-        {highlightCode(code)}
+        <code>{highlightCode(code)}</code>
       </pre>
     </div>
   );

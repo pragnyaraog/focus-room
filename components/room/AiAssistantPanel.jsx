@@ -3,25 +3,12 @@
 import React, { useState } from 'react';
 import { Sparkles, Send, FileText, Bookmark, BookOpen, AlertCircle } from 'lucide-react';
 
-const mockAnswers = [
-  {
-    question: "What is the rate-determining step in SN1?",
-    answer: "The rate-determining step in an SN1 reaction is the first step: the heterolytic dissociation of the leaving group to form a carbocation intermediate. This is slow and unimolecular, which is why the overall rate depends only on the substrate concentration.",
-    source: "Reaction Mechanisms Overview, Page 4"
-  },
-  {
-    question: "How does solvent affect SN2?",
-    answer: "SN2 reactions are favored by polar aprotic solvents (like DMSO, acetone, or DMF). These solvents dissolve the cation of the nucleophile but do not form strong hydrogen bonds with the nucleophile anion, leaving the nucleophile highly reactive ('naked') for backside attack.",
-    source: "Reaction Mechanisms Overview, Page 7"
-  }
-];
-
 export default function AiAssistantPanel() {
   const [query, setQuery] = useState('');
   const [conversation, setConversation] = useState([
     {
       role: 'assistant',
-      text: "I've indexed the 'Organic Chemistry — Reaction Mechanisms' notes. Ask me anything about carbocation stability, solvent effects, or nucleophile strength."
+      text: "Ask a question about the materials selected for this room."
     }
   ]);
   const [loading, setLoading] = useState(false);
@@ -36,17 +23,9 @@ export default function AiAssistantPanel() {
     setLoading(true);
 
     setTimeout(() => {
-      // Find matching mock answer or default
-      const matched = mockAnswers.find(a => 
-        userText.toLowerCase().includes("sn1") || userText.toLowerCase().includes("sn2") || userText.toLowerCase().includes("solvent")
-      ) || {
-        answer: "I couldn't find a direct quote for that, but looking at carbocation stability, tertiary carbons are highly stable due to hyperconjugation and inductive effect, favoring SN1 pathway.",
-        source: "General Chem Reference"
-      };
-
       setConversation(prev => [
         ...prev, 
-        { role: 'assistant', text: matched.answer, source: matched.source }
+        { role: 'assistant', text: "I can't verify an answer from the room's selected materials in this panel. Use the grounded doubt solver to retrieve and cite an answer." }
       ]);
       setLoading(false);
     }, 1000);
@@ -103,16 +82,16 @@ export default function AiAssistantPanel() {
         <p className="text-[9px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-1.5">Suggested Questions</p>
         <div className="flex flex-wrap gap-1.5">
           <button 
-            onClick={() => setQuery("What is the rate-determining step in SN1?")}
+            onClick={() => setQuery("Summarize the key idea from the selected material")}
             className="text-[9px] text-[#94A3B8] hover:text-[#F8FAFC] border border-white/[0.06] hover:border-white/[0.12] bg-[#121826] px-2 py-1 rounded transition-colors"
           >
-            "Explain SN1 rate step"
+            "Summarize a key idea"
           </button>
           <button 
-            onClick={() => setQuery("How does solvent affect SN2?")}
+            onClick={() => setQuery("What should I review from the selected material?")}
             className="text-[9px] text-[#94A3B8] hover:text-[#F8FAFC] border border-white/[0.06] hover:border-white/[0.12] bg-[#121826] px-2 py-1 rounded transition-colors"
           >
-            "DMSO solvent in SN2?"
+            "What should I review?"
           </button>
         </div>
       </div>
