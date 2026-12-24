@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { Camera, X, Check, Loader2, AlertCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { uploadAvatar } from '@/lib/supabase/queries/profile';
+import ProfileAvatar from '../profile/ProfileAvatar';
 
 
 export default function AvatarUploader({ currentAvatar = null, name = '', userId = null, onSave }) {
@@ -68,25 +69,11 @@ export default function AvatarUploader({ currentAvatar = null, name = '', userId
 
   const avatarSrc = preview || currentAvatar;
 
-  const initials = name
-    ? name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()
-    : '?';
-
 
   return (
     <div className="flex flex-col items-start gap-3">
       <div className="relative shrink-0">
-        {avatarSrc ? (
-          <img
-            src={avatarSrc}
-            alt={name}
-            className="w-24 h-24 rounded-full object-cover border-2 border-[#2A2D33]"
-          />
-        ) : (
-          <div className="w-24 h-24 rounded-full flex items-center justify-center bg-gradient-to-br from-[#B36357] to-[#6366F1] text-[#FDFDFD] text-2xl font-bold border-2 border-[#2A2D33]">
-            {initials}
-          </div>
-        )}
+        <ProfileAvatar src={avatarSrc} name={name} alt={name || 'Profile'} className="w-24 h-24 rounded-full object-cover border-2 border-[#2A2D33] text-2xl" />
 
         {/* Camera overlay button */}
         <button

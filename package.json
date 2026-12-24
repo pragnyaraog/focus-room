@@ -6,10 +6,12 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/unit/security/*.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.13.0",
+    "@google/generative-ai": "^0.24.1",
     "@langchain/core": "^1.2.3",
     "@langchain/langgraph": "^1.4.8",
     "@radix-ui/react-dialog": "^1.1.19",

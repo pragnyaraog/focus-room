@@ -32,7 +32,7 @@ function mapDatabaseNotification(notif) {
     category = 'messages';
   } else if (type === 'room_invite') {
     category = 'room_invites';
-  } else if (type === 'study_invite' || type === 'study_partner_invite_accepted') {
+  } else if (type === 'follow_request' || type === 'study_invite' || type === 'study_partner_invite_accepted') {
     category = 'partner_invites';
   } else if (type === 'note_shared') {
     category = 'shared_notes';
@@ -96,12 +96,22 @@ function mapDatabaseNotification(notif) {
       }
       break;
   }
+  if ((notif.type === 'room_invite' || notif.type === 'follow_request') && notif.action_label === 'accept_decline') {
+    action = { type: 'accept_decline' };
+  } else if (notif.action_label) {
+    action = { type: notif.type, label: notif.action_label };
+  }
 
   // Determine icon & color based on type
   let iconName = 'bell';
   let iconColor = '#B36357';
 
-  switch (type) {
+  switch (notif.type) {
+    case 'follow_request':
+    case 'follow_accepted':
+      iconName = 'users';
+      iconColor = '#B36357';
+      break;
     case 'study_invite':
     case 'study_partner_invite_accepted':
     case 'room_invite':
@@ -137,7 +147,9 @@ function mapDatabaseNotification(notif) {
     body: notif.message || notif.body || '',
     unread: !notif.is_read,
     action,
-    action_url,
+    action_label: notif.action_label,
+    actor_id: notif.actor_id,
+    action_url: action_url || (notif.actor_id ? `/profile/${notif.actor_id}` : (notif.type === 'new_message' || notif.type === 'study_invite' ? '/ai-matching' : null)),
     time: formatTime(notif.created_at),
     created_at: notif.created_at,
     iconName,
@@ -151,6 +163,7 @@ export function useNotifications(userId) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
   const subscriptionRef = useRef(null);
 
   const fetchNotifications = useCallback(async () => {
@@ -162,16 +175,16 @@ export function useNotifications(userId) {
         getUnreadCountAction(),
       ]);
 
-      if (notifsRes.data) {
-        const mapped = notifsRes.data.map(mapDatabaseNotification);
-        setNotifications(mapped);
+      setUnavailable(Boolean(notifsRes.error || countRes.error));
+      if (!notifsRes.error && notifsRes.data) {
+        setNotifications(notifsRes.data.map(mapDatabaseNotification));
         setHasMore(notifsRes.data.length === 20);
       }
-      if (countRes.data !== undefined) {
+      if (!countRes.error && countRes.data !== undefined) {
         setUnreadCount(countRes.data);
       }
-    } catch (e) {
-      console.error('[useNotifications] fetch error:', e);
+    } catch {
+      setUnavailable(true);
     } finally {
       setLoading(false);
     }
@@ -226,7 +239,7 @@ export function useNotifications(userId) {
           table: 'notifications',
           filter: `user_id=eq.${userId}`,
         },
-        async (payload) => {
+        (payload) => {
           if (payload.eventType === 'INSERT') {
             const mapped = mapDatabaseNotification(payload.new);
             setNotifications((prev) => {
@@ -239,18 +252,12 @@ export function useNotifications(userId) {
             setNotifications((prev) =>
               prev.map((n) => (n.id === mapped.id ? mapped : n))
             );
-            const countRes = await getUnreadCountAction();
-            if (countRes.data !== undefined) {
-              setUnreadCount(countRes.data);
-            }
+            void fetchNotifications();
           } else if (payload.eventType === 'DELETE') {
             setNotifications((prev) =>
               prev.filter((n) => n.id !== payload.old.id)
             );
-            const countRes = await getUnreadCountAction();
-            if (countRes.data !== undefined) {
-              setUnreadCount(countRes.data);
-            }
+            void fetchNotifications();
           }
         }
       )
@@ -285,6 +292,7 @@ export function useNotifications(userId) {
     loading,
     loadingMore,
     hasMore,
+    unavailable,
     markOneRead,
     markAllRead,
     loadMore,

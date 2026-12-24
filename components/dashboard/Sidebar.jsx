@@ -45,7 +45,7 @@ export default function Sidebar({ collapsed, onToggle, activePath = "/dashboard"
         </div>
         {!collapsed && (
           <span className="font-heading font-semibold text-[15px] tracking-tight text-ink whitespace-nowrap overflow-hidden">
-            FocusRoom
+            AI FocusRoom
           </span>
         )}
       </div>

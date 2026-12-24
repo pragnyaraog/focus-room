@@ -89,7 +89,7 @@ export default function PlannerShell() {
         startTime: '',
         endTime: '',
         type: t.priority === 'high' ? 'exam' : (t.priority === 'medium' ? 'room' : 'personal'),
-        description: `[Task] ${t.subject || 'General'} — ${t.priority || 'medium'} priority`,
+        description: `[Task] ${t.subject || 'Study task'} — ${t.priority || 'medium'} priority`,
         isTask: true
       };
     })

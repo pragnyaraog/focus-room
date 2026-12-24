@@ -11,7 +11,7 @@ const steps = [
             <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-1.5 text-[11px] text-white/80 font-mono">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF8E72] flex-shrink-0"></span>
-                    JEE Physics
+                    Your focus area
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] text-white/80 font-mono">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF8E72] flex-shrink-0"></span>
@@ -40,7 +40,7 @@ const steps = [
         badge: (
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10B981]/10 border border-[#10B981]/20 text-[11px] text-[#6EE7B7] font-mono font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
-                rotational_mechanics.pdf · ready
+                study-material.pdf · ready
             </div>
         ),
     },
@@ -57,7 +57,7 @@ const steps = [
                 </div>
                 <div className="flex items-center gap-2 border border-white/10 bg-white/5 rounded-lg px-3 py-1.5 text-[11px] text-white/70 font-mono">
                     <span>📄</span>
-                    rotational_mechanics.pdf · p.142
+                    study-material.pdf · page reference
                 </div>
             </div>
         ),
@@ -93,7 +93,7 @@ export default function HowItWorks() {
                     </div>
 
                     <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-white leading-tight tracking-tight mb-5">
-                        How studyroom actually works
+                        How AI FocusRoom works
                     </h2>
                     <p className="text-sm sm:text-base text-text-body/70 max-w-xl mx-auto leading-relaxed">
                         Five steps, no manual searching for a partner, no re-explaining your notes.

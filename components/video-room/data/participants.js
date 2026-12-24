@@ -151,7 +151,6 @@ export const dummyParticipants = [
 
 export const roomInfo = {
   name: 'Advanced Mechanics Grind',
-  subject: 'Physics',
   code: 'MECH-2847',
   isRecording: true,
   startedAt: Date.now() - (47 * 60 * 1000), // 47 minutes ago

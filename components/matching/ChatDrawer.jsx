@@ -5,11 +5,12 @@ import { X, Send, Loader2 } from 'lucide-react';
 import Avatar from '@/components/common/Avatar';
 import { createClient } from '@/lib/supabase/client';
 import { getCurrentUser } from '@/lib/realtime/get-user';
-import { sendMatchMessage, getMatchMessageHistory } from '@/app/actions/matching';
+import { sendMatchMessage, getMatchMessageHistory, markMatchMessagesAsRead } from '@/app/actions/matching';
 
-export default function ChatDrawer({ student, open, onClose, onMessageSent }) {
+export default function ChatDrawer({ student, open, onClose, onMessageSent, onRespond }) {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [chatError, setChatError] = useState('');
   const [inputText, setInputText] = useState('');
   const [currentUserId, setCurrentUserId] = useState(null);
 
@@ -32,25 +33,37 @@ export default function ChatDrawer({ student, open, onClose, onMessageSent }) {
     }
   }, [open]);
 
-  // Load message history from match_messages / direct_messages table
+  // Load message history from match_messages table
   useEffect(() => {
+    let active = true;
     async function loadHistory() {
       if (!matchId || !open) return;
       setLoading(true);
+      setMessages([]);
+      setChatError('');
       const user = await getCurrentUser();
+      if (!active) return;
       if (user?.id) setCurrentUserId(user.id);
 
       const res = await getMatchMessageHistory(matchId);
+      if (!active) return;
       if (res.success) {
         setMessages(res.messages || []);
+      } else {
+        setChatError('Could not load this conversation.');
       }
       setLoading(false);
+
+      // Mark all messages from partner as read — clears the badge immediately
+      await markMatchMessagesAsRead(matchId);
+      if (onMessageSent) onMessageSent(student); // trigger list re-sort/badge refresh
     }
 
     loadHistory();
+    return () => { active = false; };
   }, [matchId, open]);
 
-  // Realtime subscription for match_messages & direct_messages
+  // Realtime subscription for match_messages
   useEffect(() => {
     if (!matchId || !open) return;
     const supabase = createClient();
@@ -64,6 +77,7 @@ export default function ChatDrawer({ student, open, onClose, onMessageSent }) {
           event: 'INSERT',
           schema: 'public',
           table: 'match_messages',
+          filter: `match_id=eq.${matchId}`,
         },
         (payload) => {
           if (payload?.new) {
@@ -79,39 +93,7 @@ export default function ChatDrawer({ student, open, onClose, onMessageSent }) {
               created_at: newMsg.created_at,
             };
             setMessages((prev) => {
-              if (prev.some((m) => m.id === formatted.id || (m.text === formatted.text && m.isOwn))) {
-                return prev.map((m) => (m.text === formatted.text && m.isOwn ? formatted : m));
-              }
-              return [...prev, formatted];
-            });
-            if (onMessageSent) onMessageSent(student);
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'direct_messages',
-        },
-        (payload) => {
-          if (payload?.new) {
-            const newMsg = payload.new;
-            const formatted = {
-              id: newMsg.id,
-              senderId: newMsg.sender_id,
-              sender: newMsg.sender_id === currentUserId ? 'You' : (student?.name || 'Partner'),
-              initials: newMsg.sender_id === currentUserId ? 'YO' : (student?.name ? student.name.slice(0, 2).toUpperCase() : 'PA'),
-              text: newMsg.content || newMsg.message || '',
-              timestamp: new Date(newMsg.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              isOwn: newMsg.sender_id === currentUserId,
-              created_at: newMsg.created_at,
-            };
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === formatted.id || (m.text === formatted.text && m.isOwn))) {
-                return prev.map((m) => (m.text === formatted.text && m.isOwn ? formatted : m));
-              }
+              if (prev.some((m) => m.id === formatted.id)) return prev;
               return [...prev, formatted];
             });
             if (onMessageSent) onMessageSent(student);
@@ -137,29 +119,22 @@ export default function ChatDrawer({ student, open, onClose, onMessageSent }) {
   const handleSend = async (e) => {
     e.preventDefault();
     const trimmed = inputText.trim();
-    if (!trimmed || !matchId) return;
+    if (!trimmed || !matchId || student.status !== 'accepted') return;
 
-    const tempId = `temp-${Date.now()}`;
-    const tempMessage = {
-      id: tempId,
-      senderId: currentUserId,
-      sender: 'You',
-      initials: 'YO',
-      text: trimmed,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      isOwn: true,
-    };
-
-    setMessages((prev) => [...prev, tempMessage]);
-    setInputText('');
-
+    setChatError('');
     const res = await sendMatchMessage(matchId, trimmed);
     if (!res.success) {
-      console.error('[ChatDrawer] Send error:', res.error);
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-    } else if (onMessageSent) {
-      onMessageSent(student);
+      setChatError(res.error);
+      return;
     }
+    const saved = res.message;
+    setMessages((previous) => previous.some((message) => message.id === saved.id) ? previous : [
+      ...previous,
+      { id: saved.id, senderId: saved.sender_id, initials: 'YO', text: saved.content, isOwn: true,
+        timestamp: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
+    ]);
+    setInputText('');
+    if (onMessageSent) onMessageSent(student);
   };
 
   const handleKeyDown = (e) => {
@@ -171,6 +146,13 @@ export default function ChatDrawer({ student, open, onClose, onMessageSent }) {
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
+      {student.canRespond && (
+        <div className="fixed right-6 top-20 z-[60] flex gap-3 rounded bg-[#1D1D22] p-3 text-white">
+          <button type="button" onClick={() => onRespond(student, true)}>Accept invitation</button>
+          <button type="button" onClick={() => onRespond(student, false)}>Decline invitation</button>
+        </div>
+      )}
+      {chatError && <div role="alert" className="fixed bottom-24 right-6 z-[60] rounded bg-red-950 p-3 text-white">{chatError}</div>}
       {/* Backdrop */}
       <div
         className={`fixed inset-0 bg-black/60 transition-opacity duration-300 ${
@@ -261,7 +243,7 @@ export default function ChatDrawer({ student, open, onClose, onMessageSent }) {
               />
               <button
                 type="submit"
-                disabled={!inputText.trim()}
+                disabled={!inputText.trim() || student.status !== 'accepted'}
                 className="p-2 bg-[#B36357] hover:bg-[#C96C5E] disabled:opacity-40 text-white rounded-lg transition shrink-0"
               >
                 <Send className="w-4 h-4" />

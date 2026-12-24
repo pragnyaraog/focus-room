@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import NotificationList from '@/components/notifications/NotificationList';
 import { useNotificationContext } from '@/context/NotificationContext';
+import { respondToFollowRequest } from '@/app/actions/social';
 import { useRouter } from 'next/navigation';
 
 const CATEGORIES = [
@@ -20,13 +21,16 @@ const CATEGORIES = [
 ];
 
 export default function NotificationsPage() {
-  const { notifications, unreadCount, markOneRead, markAllRead, loadMore, loadingMore, hasMore } = useNotificationContext();
+  const { notifications, unreadCount, markOneRead, markAllRead, refresh, loadMore, loadingMore, hasMore } = useNotificationContext();
   const [activeTab, setActiveTab] = useState('all');
   const router = useRouter();
 
-  const handleAction = (id, actionType, actionUrl) => {
+  const handleAction = async (id, actionType, actionUrl) => {
     markOneRead(id);
-    if (actionUrl) {
+    if (actionType === 'accept' || actionType === 'decline') {
+      await respondToFollowRequest(id, actionType);
+      if (refresh) refresh();
+    } else if (actionUrl) {
       router.push(actionUrl);
     }
   };

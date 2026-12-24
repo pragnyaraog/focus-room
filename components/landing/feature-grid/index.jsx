@@ -52,14 +52,14 @@ export default function FeatureGrid() {
                             </div>
                             <h3 className="text-[15px] font-bold text-white mb-2">Smart matching</h3>
                             <p className="text-xs text-text-body/80 leading-relaxed mb-4">
-                                Hard-filtered by subject, exam, and language, then ranked by embedding similarity on your study intent — so "intermediate calculus" and "AP Calc BC" find each other without a synonym table.
+                                Filter by the subjects, goals, and languages you choose, then find study partners whose learning intent aligns with yours.
                             </p>
                         </div>
 
                         <div className="border border-white/5 bg-white/[0.02] rounded-lg p-3.5 flex flex-col gap-1">
                             <div className="flex items-center gap-2 text-[10px] text-white/70 font-mono">
                                 <span className="w-1 h-1 rounded-full bg-[#FF8E72]"></span>
-                                JEE Physics · Intermediate · 1hr
+                                Your focus · Your level · Your pace
                             </div>
                             <div className="flex items-center gap-2 text-[10px] text-[#A5B4FC] font-mono">
                                 <span className="w-1 h-1 rounded-full bg-[#6366F1]"></span>
@@ -92,7 +92,7 @@ export default function FeatureGrid() {
                             </div>
                             <div className="inline-flex items-center gap-2 border border-white/10 bg-white/5 rounded-md px-2.5 py-1 text-[10px] text-white/70 font-mono self-start">
                                 <span>📄</span>
-                                rotational_mechanics.pdf · p.142
+                                study-material.pdf · p.142
                             </div>
                         </div>
                     </div>
@@ -145,13 +145,13 @@ export default function FeatureGrid() {
 
                         <div className="border border-white/5 bg-white/[0.02] rounded-lg p-3.5 flex flex-col gap-2">
                             <div className="flex items-center justify-between gap-3">
-                                <span className="text-[9px] font-mono text-white/60 w-24">Rotational Mech.</span>
+                                <span className="text-[9px] font-mono text-white/60 w-24">Current topic</span>
                                 <div className="flex-1 h-1 rounded-full bg-white/5 overflow-hidden">
                                     <div className="h-full bg-red-500 rounded-full" style={{ width: "78%" }} />
                                 </div>
                             </div>
                             <div className="flex items-center justify-between gap-3">
-                                <span className="text-[9px] font-mono text-white/60 w-24">Optics</span>
+                                <span className="text-[9px] font-mono text-white/60 w-24">Topic C</span>
                                 <div className="flex-1 h-1 rounded-full bg-white/5 overflow-hidden">
                                     <div className="h-full bg-emerald-500 rounded-full" style={{ width: "31%" }} />
                                 </div>

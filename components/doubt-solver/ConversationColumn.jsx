@@ -7,6 +7,10 @@ import DoubtSolverInput from './DoubtSolverInput';
 
 export default function ConversationColumn({
   thread,
+  preference,
+  setPreference,
+  pending,
+  loading,
   query,
   setQuery,
   subject,
@@ -56,7 +60,7 @@ export default function ConversationColumn({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full min-w-0 bg-[#0D0F12]">
+    <div className="flex-1 flex flex-col h-full min-w-0 bg-transparent">
       {/* Scrollable Conversation Center */}
       <div
         ref={scrollContainerRef}
@@ -72,7 +76,7 @@ export default function ConversationColumn({
                 <MessageBubble
                   key={message.id || index}
                   message={message}
-                  onRegenerate={() => onRegenerateMessage(index)}
+                  onRegenerate={pending || loading ? undefined : () => onRegenerateMessage(index)}
                 />
               ))}
             </div>
@@ -82,6 +86,11 @@ export default function ConversationColumn({
 
       {/* Sticky Bottom Input Bar */}
       <DoubtSolverInput
+        preference={preference}
+        setPreference={setPreference}
+        pending={pending}
+        loading={loading}
+        roomScope={Boolean(thread?.roomId)}
         query={query}
         setQuery={setQuery}
         subject={subject}

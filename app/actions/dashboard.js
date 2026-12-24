@@ -1,7 +1,6 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
 import { getTasks } from '@/app/actions/tasks';
 import { getEventsForRange } from '@/app/actions/calendar';
 import { getStreak, getWeeklyStudyTime } from '@/app/actions/analytics';
@@ -32,31 +31,19 @@ export async function getDashboardData() {
   }
 
   // 1. Global Live Session Count
-  let globalActiveCount = 0;
+  let globalActiveCount = null;
   try {
-    const { data: rpcCount, error: rpcErr } = await supabase.rpc('get_global_active_session_count');
-    if (!rpcErr && typeof rpcCount === 'number') {
-      globalActiveCount = rpcCount;
-    } else {
-      // Fallback using Admin Client to bypass RLS for global active count
-      const adminClient = createAdminClient();
-      const { count, error: adminErr } = await adminClient
-        .from('study_sessions')
-        .select('*', { count: 'exact', head: true })
-        .is('ended_at', null);
-
-      if (!adminErr && count !== null) {
-        globalActiveCount = count;
-      }
-    }
-  } catch (e) {
-    console.error('[getDashboardData] global count error:', e);
+    const { data, error } = await supabase.rpc('get_global_active_session_count');
+    if (!error && typeof data === 'number') globalActiveCount = data;
+  } catch {
+    // Live activity is optional.
   }
 
   // 2. Live Rooms (Public active rooms with members)
   let liveRooms = [];
+  let partial = false;
   try {
-    const { data: roomsData } = await supabase
+    const { data: roomsData, error: roomsError } = await supabase
       .from('study_rooms')
       .select(`
         id,
@@ -75,7 +62,12 @@ export async function getDashboardData() {
       .order('created_at', { ascending: false })
       .limit(10);
 
-    if (roomsData) {
+    if (roomsError) partial = true;
+    if (roomsData?.length) {
+      const { data: counts } = await supabase.rpc('focusroom_public_room_counts', {
+        p_rooms: roomsData.map((room) => room.id),
+      });
+      const memberCounts = new Map((counts || []).map((row) => [row.room_id, row.member_count]));
       liveRooms = roomsData.map((room) => {
         const members = room.room_members || [];
         const avatars = members
@@ -91,23 +83,24 @@ export async function getDashboardData() {
         return {
           id: room.id,
           name: room.name,
-          subject: room.subject || 'General',
-          count: members.length,
+          subject: room.subject || '',
+          count: memberCounts.get(room.id) ?? members.length,
+          maxMembers: room.max_members,
+          isMember: members.some((member) => member.user_id === user.id),
           tags: tags.length > 0 ? tags : [],
-          avatars: avatars.length > 0 ? avatars : [
-            `https://ui-avatars.com/api/?name=${encodeURIComponent(room.name)}&background=B36357&color=fff`
-          ],
+          avatars,
         };
       });
     }
   } catch (e) {
+    partial = true;
     console.error('[getDashboardData] live rooms error:', e);
   }
 
   // 3. Last Session
   let lastSession = null;
   try {
-    const { data: lastSessionData } = await supabase
+    const { data: lastSessionData, error } = await supabase
       .from('study_sessions')
       .select(`
         id,
@@ -122,8 +115,9 @@ export async function getDashboardData() {
       .limit(1)
       .maybeSingle();
 
+    if (error) partial = true;
     if (lastSessionData) {
-      const subjectName = lastSessionData.subject || lastSessionData.study_rooms?.name || lastSessionData.study_rooms?.subject || 'General Study';
+      const subjectName = lastSessionData.subject || lastSessionData.study_rooms?.name || lastSessionData.study_rooms?.subject || '';
       lastSession = {
         id: lastSessionData.id,
         roomId: lastSessionData.room_id,
@@ -132,6 +126,7 @@ export async function getDashboardData() {
       };
     }
   } catch (e) {
+    partial = true;
     console.error('[getDashboardData] last session error:', e);
   }
 
@@ -147,6 +142,7 @@ export async function getDashboardData() {
       getTasks('today')
     ]);
 
+    if (!eventsRes.success || !tasksRes.success) partial = true;
     const combinedMap = new Map();
 
     if (eventsRes.success && Array.isArray(eventsRes.events)) {
@@ -169,7 +165,7 @@ export async function getDashboardData() {
             id: tsk.id,
             isCalendarEvent: false,
             title: tsk.title || 'Study Task',
-            subject: tsk.subject || 'General',
+            subject: tsk.subject || '',
             is_completed: Boolean(tsk.is_completed || tsk.completed),
             completed: Boolean(tsk.is_completed || tsk.completed),
           });
@@ -179,36 +175,51 @@ export async function getDashboardData() {
 
     todayTasks = Array.from(combinedMap.values());
   } catch (e) {
+    partial = true;
     console.error('[getDashboardData] today goals error:', e);
   }
 
   // 5. Continue Studying (User's top 3 recently studied subjects)
   let continueSubjects = [];
   try {
-    const { data: sessions } = await supabase
+    const [{ data: sessions, error }, { data: memberships, error: membershipError }] = await Promise.all([
+      supabase
       .from('study_sessions')
       .select('subject, started_at, room_id, study_rooms(difficulty)')
       .eq('user_id', user.id)
       .order('started_at', { ascending: false })
-      .limit(30);
+      .limit(30),
+      supabase.from('room_members').select('joined_at, study_rooms(id,subject,difficulty,status)')
+        .eq('user_id', user.id).order('joined_at', { ascending: false }).limit(100),
+    ]);
 
-    if (sessions && sessions.length > 0) {
+    if (error || membershipError) partial = true;
+    if (memberships?.length) {
+      const lastStudiedByRoom = new Map();
+      for (const session of sessions || []) {
+        if (session.room_id && !lastStudiedByRoom.has(session.room_id)) {
+          lastStudiedByRoom.set(session.room_id, session.started_at);
+        }
+      }
       const subjectMap = new Map();
-      sessions.forEach((s) => {
-        const subjName = s.subject || 'General';
-        if (!subjectMap.has(subjName)) {
+      for (const membership of memberships) {
+        const room = membership.study_rooms;
+        if (!room || room.status !== 'active') continue;
+        const subjName = room.subject?.trim();
+        if (subjName && !subjectMap.has(subjName)) {
           subjectMap.set(subjName, {
             id: subjName,
             name: subjName,
-            difficulty: s.study_rooms?.difficulty || null,
-            lastStudied: getRelativeTimeString(s.started_at),
-            roomId: s.room_id,
+            difficulty: room.difficulty || null,
+            lastStudied: getRelativeTimeString(lastStudiedByRoom.get(room.id) || membership.joined_at),
+            roomId: room.id,
           });
         }
-      });
+      }
       continueSubjects = Array.from(subjectMap.values()).slice(0, 3);
     }
   } catch (e) {
+    partial = true;
     console.error('[getDashboardData] continue subjects error:', e);
   }
 
@@ -218,6 +229,7 @@ export async function getDashboardData() {
     const nowIso = new Date().toISOString();
     const farFutureIso = new Date(Date.now() + 30 * 86400000).toISOString();
     const eventsRes = await getEventsForRange(nowIso, farFutureIso);
+    if (!eventsRes.success) partial = true;
     if (eventsRes.success && eventsRes.events && eventsRes.events.length > 0) {
       const nextEvent = eventsRes.events[0];
       
@@ -244,20 +256,21 @@ export async function getDashboardData() {
         id: nextEvent.id,
         roomId: nextEvent.room_id,
         roomName: nextEvent.title,
-        subject: nextEvent.subject || 'General',
+        subject: nextEvent.subject || '',
         time: timeStr,
         participants: participantsCount,
         avatars: participantAvatars,
       };
     }
   } catch (e) {
+    partial = true;
     console.error('[getDashboardData] upcoming session error:', e);
   }
 
   // 7. Recent Notes
   let recentNotes = [];
   try {
-    const { data: notesData } = await supabase
+    const { data: notesData, error } = await supabase
       .from('notes')
       .select('id, title, subject, content, updated_at')
       .eq('owner_id', user.id)
@@ -265,6 +278,7 @@ export async function getDashboardData() {
       .order('updated_at', { ascending: false })
       .limit(3);
 
+    if (error) partial = true;
     if (notesData) {
       recentNotes = notesData.map((n) => {
         let type = 'Note';
@@ -277,13 +291,14 @@ export async function getDashboardData() {
         return {
           id: n.id,
           title: n.title || 'Untitled Note',
-          subject: n.subject || 'General',
+          subject: n.subject || '',
           type,
           edited: getRelativeTimeString(n.updated_at),
         };
       });
     }
   } catch (e) {
+    partial = true;
     console.error('[getDashboardData] recent notes error:', e);
   }
 
@@ -309,12 +324,14 @@ export async function getDashboardData() {
       focusScore = focusRes.data;
     }
   } catch (e) {
+    partial = true;
     console.error('[getDashboardData] weekly stats error:', e);
   }
 
   return {
     data: {
       globalActiveCount,
+      partial,
       liveRooms,
       lastSession,
       todayTasks,

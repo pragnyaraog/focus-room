@@ -8,9 +8,8 @@ export const quickStats = [
 export const dummyRooms = [
   {
     id: 'room-1',
-    name: 'Advanced Mechanics Grind',
-    subject: 'Physics',
-    description: 'Working through rotational dynamics and rigid bodies. Join if you know your moment of inertia.',
+    name: 'Study Session',
+    description: 'Working through the selected room materials. Join to study together.',
     host: { name: 'User', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&q=80' },
     participants: [
       { id: 'p1', avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=64&q=80' },
@@ -25,13 +24,11 @@ export const dummyRooms = [
     timer: '01:24:00',
     aiMatch: 95,
     isPrivate: false,
-    roomCode: 'MECH101',
+    roomCode: 'ROOM101',
   },
   {
     id: 'room-2',
-    name: 'Organic Chem Problem Set',
-    subject: 'Chemistry',
-    description: 'Reviewing SN1/SN2 reactions and stereochemistry. Beginners welcome!',
+    description: 'Reviewing the selected room materials. Everyone is welcome.',
     host: { name: 'Sarah J.', avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=64&q=80' },
     participants: [
       { id: 'p4', avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=64&q=80' },
@@ -45,13 +42,12 @@ export const dummyRooms = [
     startTime: 'Starts in 15m',
     aiMatch: 82,
     isPrivate: true,
-    roomCode: 'CHEM202',
+    roomCode: 'ROOM202',
   },
   {
     id: 'room-3',
-    name: 'Calculus III Office Hours',
-    subject: 'Mathematics',
-    description: 'Multiple integrals and vector calculus. I can help answer questions.',
+    name: 'Study Session Office Hours',
+    description: 'Working through the selected materials and sharing questions.',
     host: { name: 'Prof. Davis', avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=64&q=80' },
     participants: [
       { id: 'p6', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=64&q=80' },
@@ -64,12 +60,11 @@ export const dummyRooms = [
     timer: '00:45:12',
     aiMatch: 60,
     isPrivate: false,
-    roomCode: 'CALC303',
+    roomCode: 'ROOM303',
   },
   {
     id: 'room-4',
     name: 'Intro to Python',
-    subject: 'Computer Science',
     description: 'Basic loops, functions, and data structures. Group coding session.',
     host: { name: 'Elena R.', avatar: 'https://images.unsplash.com/photo-1517365830460-955ce3ccd263?w=64&q=80' },
     participants: [
@@ -93,15 +88,13 @@ export const dummyRooms = [
 export const aiRecommended = [
   {
     id: 'rec-1',
-    name: 'Thermo Crash Course',
-    subject: 'Physics',
+    name: 'Study Session',
     members: 14,
     aiMatch: 88,
   },
   {
     id: 'rec-2',
     name: 'OC Naming Practice',
-    subject: 'Chemistry',
     members: 9,
     aiMatch: 76,
   }
@@ -110,20 +103,12 @@ export const aiRecommended = [
 export const recentlyJoined = [
   {
     id: 'recent-1',
-    name: 'Late Night Calculus',
-    subject: 'Mathematics',
+    name: 'Study Session',
     lastJoined: 'Yesterday',
   },
   {
     id: 'recent-2',
     name: 'ML Paper Reading',
-    subject: 'Computer Science',
     lastJoined: '2 days ago',
   }
 ];
-
-export const filterOptions = {
-  subjects: ['All Subjects', 'Physics', 'Chemistry', 'Mathematics', 'Computer Science', 'Biology'],
-  difficulties: ['Any Difficulty', 'Easy', 'Medium', 'Hard'],
-  languages: ['Any Language', 'English', 'Spanish', 'Hindi', 'French']
-};

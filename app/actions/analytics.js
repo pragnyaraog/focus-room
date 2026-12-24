@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { requireActiveRoom, safeError } from '@/lib/security/access';
 
 // ─── startStudySession ────────────────────────────────────────────────────────
 /**
@@ -16,14 +17,19 @@ export async function startStudySession(roomId = null) {
     return { data: null, error: { error: 'not_authenticated', message: 'You must be signed in.' } };
   }
 
+  if (roomId !== null) {
+    try {
+      await requireActiveRoom(supabase, user.id, roomId);
+    } catch (error) {
+      return { data: null, error: { error: 'room_unavailable', message: safeError(error, 'Room unavailable.') } };
+    }
+  }
+
   const { data, error } = await supabase
     .from('study_sessions')
     .insert({
       user_id: user.id,
-      room_id: roomId || null,
-      started_at: new Date().toISOString(),
-      ended_at: null,
-      duration_seconds: null
+      room_id: roomId || null
     })
     .select('id')
     .single();
@@ -53,61 +59,66 @@ export async function endStudySession(sessionId) {
     return { data: null, error: { error: 'not_authenticated', message: 'You must be signed in.' } };
   }
 
-  // 1. Fetch started_at from the database
-  const { data: session, error: fetchError } = await supabase
-    .from('study_sessions')
-    .select('started_at')
-    .eq('id', sessionId)
-    .eq('user_id', user.id)
-    .single();
-
-  if (fetchError || !session) {
-    console.error('[endStudySession] Fetch error:', fetchError?.message);
-    return { data: null, error: { error: 'not_found', message: 'Session not found.' } };
-  }
-
-  const endedAt = new Date();
-  const startedAt = new Date(session.started_at);
-  const durationSeconds = Math.max(0, Math.floor((endedAt.getTime() - startedAt.getTime()) / 1000));
-
-  // 2. Update ended_at and duration_seconds
-  const { data: updatedSession, error: updateError } = await supabase
-    .from('study_sessions')
-    .update({
-      ended_at: endedAt.toISOString(),
-      duration_seconds: durationSeconds
-    })
-    .eq('id', sessionId)
-    .eq('user_id', user.id)
-    .select()
-    .single();
-
-  if (updateError) {
-    console.error('[endStudySession] Update error:', updateError.message);
-    return { data: null, error: { error: 'db_error', message: updateError.message } };
-  }
-
-  // 3. Call record_daily_activity RPC to update daily streaks
-  const { error: rpcError } = await supabase.rpc('record_daily_activity', {
-    target_user_id: user.id
+  const { data: updatedSession, error } = await supabase.rpc('finish_focusroom_session', {
+    p_session: sessionId,
   });
-
-  if (rpcError) {
-    console.error('[endStudySession] record_daily_activity RPC error:', rpcError.message);
-  }
-
-  // 4. Check and unlock any newly earned achievements
-  const { error: achError } = await supabase.rpc('check_and_unlock_achievements', {
-    target_user_id: user.id
-  });
-
-  if (achError) {
-    console.error('[endStudySession] check_and_unlock_achievements RPC error:', achError.message);
+  if (error || !updatedSession) {
+    return { data: null, error: { error: 'db_error', message: 'Could not finish the study session.' } };
   }
 
   revalidatePath('/dashboard');
   revalidatePath('/profile');
+  revalidatePath('/study-rooms');
   return { data: updatedSession, error: null };
+}
+
+// ─── getUserRoomStudyTimes ───────────────────────────────────────────────────
+/**
+ * Returns a map of room_id -> formatted HH:MM:SS for total time spent by current user in each room.
+ */
+export async function getUserRoomStudyTimes() {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { data: {}, error: null };
+  }
+
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+  const { data: sessions, error } = await supabase
+    .from('study_sessions')
+    .select('room_id, duration_seconds, started_at, ended_at')
+    .eq('user_id', user.id)
+    .gte('started_at', sevenDaysAgo.toISOString());
+
+  if (error) {
+    console.error('[getUserRoomStudyTimes]', error.message);
+    return { data: {}, error: { error: 'db_error', message: error.message } };
+  }
+
+  const timesMap = {};
+  (sessions || []).forEach((s) => {
+    if (!s.room_id) return;
+    let secs = s.duration_seconds || 0;
+    if (!s.ended_at && s.started_at) {
+      const elapsed = Math.floor((Date.now() - new Date(s.started_at).getTime()) / 1000);
+      if (elapsed > 0) secs += elapsed;
+    }
+    timesMap[s.room_id] = (timesMap[s.room_id] || 0) + secs;
+  });
+
+  const formattedMap = {};
+  Object.keys(timesMap).forEach((roomId) => {
+    const totalSecs = timesMap[roomId];
+    const hrs = Math.floor(totalSecs / 3600);
+    const mins = Math.floor((totalSecs % 3600) / 60);
+    const secs = totalSecs % 60;
+    formattedMap[roomId] = [hrs, mins, secs].map((n) => String(n).padStart(2, '0')).join(':');
+  });
+
+  return { data: formattedMap, error: null };
 }
 
 // ─── logAnalyticsEvent ────────────────────────────────────────────────────────
@@ -189,7 +200,7 @@ export async function getWeeklyStudyTime() {
 
   const { data, error } = await supabase
     .from('study_sessions')
-    .select('duration_seconds')
+    .select('duration_seconds, started_at, ended_at')
     .eq('user_id', user.id)
     .gte('started_at', sevenDaysAgo.toISOString());
 
@@ -198,7 +209,15 @@ export async function getWeeklyStudyTime() {
     return { data: { formatted: '0.0', hours: 0, seconds: 0 }, error: null };
   }
 
-  const totalSeconds = (data || []).reduce((acc, curr) => acc + (curr.duration_seconds || 0), 0);
+  const totalSeconds = (data || []).reduce((acc, curr) => {
+    let dur = curr.duration_seconds || 0;
+    if (!curr.ended_at && curr.started_at) {
+      const elapsed = Math.floor((Date.now() - new Date(curr.started_at).getTime()) / 1000);
+      if (elapsed > 0) dur += elapsed;
+    }
+    return acc + dur;
+  }, 0);
+
   const totalHours = totalSeconds / 3600;
 
   return {
@@ -259,10 +278,13 @@ export async function getDashboardStats() {
 
   if (sessionsData) {
     sessionsData.forEach((s) => {
-      if (s.ended_at) {
+      let dur = s.duration_seconds || 0;
+      if (!s.ended_at && s.started_at) {
+        const elapsed = Math.floor((Date.now() - new Date(s.started_at).getTime()) / 1000);
+        if (elapsed > 0) dur += elapsed;
+      } else if (s.ended_at) {
         sessionsCount++;
       }
-      const dur = s.duration_seconds || 0;
       totalSeconds += dur;
 
       if (s.started_at && new Date(s.started_at) >= sevenDaysAgo) {

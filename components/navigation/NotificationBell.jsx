@@ -18,7 +18,7 @@ const ICON_MAP = {
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const { notifications, unreadCount, markOneRead, markAllRead } = useNotificationContext();
+  const { notifications, unreadCount, loading, unavailable, refresh, markOneRead, markAllRead } = useNotificationContext();
   const containerRef = useRef(null);
   const router = useRouter();
 
@@ -78,7 +78,7 @@ export default function NotificationBell() {
       {/* Notification Dropdown */}
       {open && (
         <div
-          className="absolute right-0 top-full mt-2 w-[360px] bg-[#1D1D22] border border-[#2A2D33] rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
+          className="absolute right-0 top-full mt-2 w-[min(360px,calc(100vw-1.5rem))] bg-[#1D1D22] border border-[#2A2D33] rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
           role="dialog"
           aria-label="Notifications panel"
         >
@@ -97,7 +97,14 @@ export default function NotificationBell() {
 
           {/* Notification list */}
           <div className="max-h-[340px] overflow-y-auto divide-y divide-[#2A2D33]/40">
-            {dropdownList.length === 0 ? (
+            {unavailable ? (
+              <div role="status" className="grid gap-2 p-4 text-sm text-[#B8B5B4]">
+                Notifications are temporarily unavailable.
+                <button onClick={refresh} disabled={loading} className="justify-self-start text-[#FFAA99] underline">Retry notifications</button>
+              </div>
+            ) : loading && dropdownList.length === 0 ? (
+              <p role="status" className="p-4 text-sm text-[#B8B5B4]">Loading notifications…</p>
+            ) : dropdownList.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-10 gap-2 text-[#737171]">
                 <BellOff className="w-6 h-6" />
                 <p className="text-xs font-medium">You're all caught up</p>
@@ -106,10 +113,11 @@ export default function NotificationBell() {
               dropdownList.map(notif => {
                 const Icon = ICON_MAP[notif.iconName] || Bell;
                 return (
-                  <div
+                  <button
                     key={notif.id}
+                    type="button"
                     onClick={() => handleItemClick(notif)}
-                    className={`relative flex items-start gap-3 px-4 py-3 transition-colors duration-150 cursor-pointer group
+                    className={`relative w-full text-left flex items-start gap-3 px-4 py-3 transition-colors duration-150 cursor-pointer group focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#B36357]
                       ${notif.unread ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}`}
                   >
                     {/* Unread indicator dot */}
@@ -139,7 +147,7 @@ export default function NotificationBell() {
                     <span className="text-[9px] text-[#737171] shrink-0 mt-0.5 whitespace-nowrap">
                       {notif.time}
                     </span>
-                  </div>
+                  </button>
                 );
               })
             )}

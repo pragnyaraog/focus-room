@@ -18,9 +18,7 @@ export default function InviteModal({ student, open, onOpenChange, onSendInvite 
   useEffect(() => {
     if (student) {
       setMessage(
-        `Hey ${student.name.split(' ')[0]}, I saw that we're both preparing for ${
-          student.exam
-        } and studying similar subjects. Would you like to schedule a study session sometime soon?`
+        `Hi ${student.name.split(' ')[0]}, would you like to study together?`
       );
     } else {
       setMessage('');
@@ -49,15 +47,12 @@ export default function InviteModal({ student, open, onOpenChange, onSendInvite 
           <Avatar
             name={student.name}
             colorClass={student.avatarColor}
-            online={student.online}
             size="md"
           />
           <span className="font-semibold text-sm text-[#FDFDFD]">
             {student.name}
           </span>
-          <span className="text-[10px] text-[#9E9B9A] uppercase tracking-wider font-semibold">
-            {student.exam} Candidate
-          </span>
+
         </div>
 
         {/* Text Area */}

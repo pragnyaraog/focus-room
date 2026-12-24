@@ -20,7 +20,6 @@ const TIMEZONES = [
 
 const EXAM_GOALS = ['JEE', 'NEET', 'CAT', 'UPSC', 'AP', 'SAT', 'Other'];
 
-const AVAILABLE_SUBJECTS = ['Physics', 'Chemistry', 'Mathematics', 'Computer Science', 'Biology', 'English'];
 const AVAILABLE_STYLES = ['Quiet focus', 'Discussion-heavy', 'Morning studier', 'Pomodoro 50/10', 'Night owl', 'Visual learner'];
 
 // Empty defaults — never show mock data for a real user
@@ -67,6 +66,7 @@ export default function ProfileSettingsSection({
   const [saved, setSaved] = useState(() => buildFormState(initialProfile, userEmail));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [newSubject, setNewSubject] = useState('');
   const router = useRouter();
 
   useEffect(() => {
@@ -269,9 +269,9 @@ export default function ProfileSettingsSection({
 
         {/* Subjects */}
         <div>
-          <label className={labelClass}>Subjects</label>
+          <label htmlFor="ps-new-subject" className={labelClass}>Subjects</label>
           <div className="flex flex-wrap gap-2">
-            {AVAILABLE_SUBJECTS.map(subject => {
+            {form.study_interests.map(subject => {
               const isActive = form.study_interests.includes(subject);
               return (
                 <button
@@ -280,9 +280,7 @@ export default function ProfileSettingsSection({
                   onClick={() => {
                     setForm(f => ({
                       ...f,
-                      study_interests: isActive
-                        ? f.study_interests.filter(s => s !== subject)
-                        : [...f.study_interests, subject],
+                      study_interests: isActive ? f.study_interests.filter(s => s !== subject) : f.study_interests,
                     }));
                   }}
                   className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors duration-150 ${
@@ -291,11 +289,22 @@ export default function ProfileSettingsSection({
                       : 'bg-transparent border-[#2A2D33] text-[#737171] hover:border-[#9E9B9A] hover:text-[#9E9B9A]'
                   }`}
                 >
-                  {subject}
+                  {subject}<span aria-hidden="true" className="ml-1.5 opacity-60">×</span>
                 </button>
               );
             })}
           </div>
+          <form className="mt-2 flex gap-2" onSubmit={(event) => {
+            event.preventDefault();
+            const value = newSubject.trim();
+            if (!value) return;
+            setForm((current) => current.study_interests.some((item) => item.toLocaleLowerCase() === value.toLocaleLowerCase())
+              ? current : { ...current, study_interests: [...current.study_interests, value] });
+            setNewSubject('');
+          }}>
+            <input id="ps-new-subject" aria-label="Add a subject or topic" value={newSubject} onChange={(event) => setNewSubject(event.target.value)} maxLength={80} placeholder="Add a subject or topic" className={inputClass} />
+            <button type="submit" className="rounded-lg border border-[#2A2D33] px-3 text-xs font-semibold text-[#FDFDFD] hover:border-[#B36357] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B36357]">Add</button>
+          </form>
         </div>
 
         {/* Study Style */}

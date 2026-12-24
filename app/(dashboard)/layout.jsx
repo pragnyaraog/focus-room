@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import MainLayout from '../../components/layout/MainLayout';
 import { AuthProvider } from '@/context/AuthContext';
 import { NotificationProvider } from '@/context/NotificationContext';
+import { getStreak } from '@/app/actions/analytics';
 import { getProfile } from '@/lib/supabase/queries/profile';
 
 export default async function DashboardLayout({ children }) {
@@ -13,12 +14,15 @@ export default async function DashboardLayout({ children }) {
     redirect("/login");
   }
 
-  const { data: profile } = await getProfile(supabase, user.id);
+  const [{ data: profile }, { data: streak }] = await Promise.all([
+    getProfile(supabase, user.id),
+    getStreak().catch(() => ({ data: null })),
+  ]);
 
   return (
     <AuthProvider user={user} profile={profile}>
       <NotificationProvider>
-        <MainLayout>
+        <MainLayout streakCount={streak?.current_streak ?? null}>
           {children}
         </MainLayout>
       </NotificationProvider>

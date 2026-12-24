@@ -20,7 +20,7 @@ export default function CreateTaskModal({
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState('medium');
   const [dueDate, setDueDate] = useState('');
-  const [subject, setSubject] = useState('General');
+  const [subject, setSubject] = useState('');
 
   useEffect(() => {
     if (existingTask) {
@@ -35,12 +35,12 @@ export default function CreateTaskModal({
       } else {
         setDueDate('');
       }
-      setSubject(existingTask.subject || 'General');
+      setSubject(existingTask.subject || '');
     } else {
       setTitle('');
       setPriority('medium');
       setDueDate('');
-      setSubject('General');
+      setSubject('');
     }
   }, [existingTask, open]);
 
@@ -77,7 +77,7 @@ export default function CreateTaskModal({
           <input
             type="text"
             required
-            placeholder="e.g. Read Physics Rotational Mechanics Chapter 3"
+            placeholder="Describe a study task"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="w-full bg-[#0D0F12] border border-[#2A2D33] rounded-lg px-3 py-2 text-xs text-[#FDFDFD] placeholder-[#737171] focus:outline-none focus:border-[#B36357] transition-colors"
@@ -101,7 +101,7 @@ export default function CreateTaskModal({
           <label className="text-[10px] font-bold text-[#737171] uppercase tracking-wider">Subject</label>
           <input
             type="text"
-            placeholder="e.g. Physics, Chemistry, CS"
+            placeholder="Add a subject or topic (optional)"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             className="w-full bg-[#0D0F12] border border-[#2A2D33] rounded-lg px-3 py-2 text-xs text-[#FDFDFD] placeholder-[#737171] focus:outline-none focus:border-[#B36357] transition-colors"

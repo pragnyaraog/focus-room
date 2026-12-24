@@ -3,7 +3,7 @@ import { HelpCircle, ArrowLeft } from 'lucide-react';
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-[#0A0E1A] text-slate-100 flex flex-col items-center justify-center p-6 text-center">
+    <div className="min-h-screen bg-transparent text-slate-100 flex flex-col items-center justify-center p-6 text-center">
       <div className="w-16 h-16 rounded-full bg-slate-800/60 border border-white/[0.06] flex items-center justify-center mb-6">
         <HelpCircle className="w-8 h-8 text-slate-400" />
       </div>

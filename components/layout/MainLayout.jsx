@@ -1,6 +1,6 @@
 'use client';
-import React, { useState, useEffect } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import React, { useCallback, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
   LayoutDashboard, Video, Brain, HelpCircle, FileText,
@@ -11,14 +11,16 @@ import StreakIndicator from '@/components/navigation/StreakIndicator';
 import NotificationBell from '@/components/navigation/NotificationBell';
 import UserMenu from '@/components/navigation/UserMenu';
 import { useAuth } from '@/context/AuthContext';
-import { createClient } from '@/lib/supabase/client';
-import { getStreak } from '@/app/actions/analytics';
-import { logCurrentSession } from '@/app/actions/security';
+import { SignOutForm } from '@/components/auth/SignOutForm';
+import { setMyPresence } from '@/app/actions/social';
+import ProfileAvatar from '../profile/ProfileAvatar';
 
 const navItems = [
   { name: 'Dashboard',     icon: LayoutDashboard, href: '/dashboard' },
   { name: 'Study Rooms',   icon: Video,            href: '/study-rooms' },
   { name: 'AI Match',      icon: Brain,            href: '/ai-matching' },
+  { name: 'AI Quizzes',    icon: BookOpen,         href: '/quizzes' },
+  { name: 'Flashcards',    icon: BookOpen,         href: '/flashcards' },
   { name: 'Doubt Solver',  icon: HelpCircle,       href: '/doubt-solver' },
   { name: 'Notes',         icon: FileText,         href: '/notes' },
   { name: 'Calendar',      icon: Calendar,         href: '/planner' },
@@ -34,7 +36,7 @@ function NavLink({ item, active, onClick }) {
     <Link
       href={item.href}
       onClick={onClick}
-      className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all duration-150 group
+      className={`flex min-h-10 items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all duration-150 group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B36357]
         ${active
           ? 'bg-[#B36357]/10 text-[#B36357]'
           : 'text-[#9E9B9A] hover:text-[#FDFDFD] hover:bg-white/[0.04]'
@@ -46,28 +48,28 @@ function NavLink({ item, active, onClick }) {
   );
 }
 
-export default function MainLayout({ children }) {
+export default function MainLayout({ children, streakCount }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [streakCount, setStreakCount] = useState(0);
   const { user, profile } = useAuth();
 
+  const syncPresence = useCallback(() => {
+    void setMyPresence(document.visibilityState === 'visible');
+  }, []);
+
   useEffect(() => {
-    async function loadStreak() {
-      if (user) {
-        const { data } = await getStreak();
-        if (data) {
-          setStreakCount(data.current_streak || 0);
-        }
-        if (typeof window !== 'undefined' && navigator.userAgent) {
-          logCurrentSession(navigator.userAgent).catch(() => {});
-        }
-      }
-    }
-    loadStreak();
-  }, [user]);
+    if (!user?.id) return undefined;
+    syncPresence();
+    const timer = window.setInterval(syncPresence, 30000);
+    document.addEventListener('visibilitychange', syncPresence);
+    window.addEventListener('pagehide', () => { void setMyPresence(false); }, { once: true });
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncPresence);
+      void setMyPresence(false);
+    };
+  }, [syncPresence, user?.id]);
 
   const isActive = (href) => {
     if (href === '/dashboard' && pathname === '/dashboard') return true;
@@ -79,7 +81,7 @@ export default function MainLayout({ children }) {
 
   if (isVideoRoom) {
     return (
-      <div className="min-h-screen bg-[#0D0F12] text-[#FDFDFD]">
+      <div className="min-h-screen bg-transparent text-[#FDFDFD]">
         {children}
       </div>
     );
@@ -95,7 +97,7 @@ export default function MainLayout({ children }) {
           <div className="w-7 h-7 rounded-lg bg-[#B36357] flex items-center justify-center shadow-sm shadow-[#B36357]/20">
             <BookOpen className="w-3.5 h-3.5 text-white stroke-[2.5]" />
           </div>
-          <span className="text-xs font-bold tracking-wide text-[#FDFDFD]">FocusRoom</span>
+          <span className="text-xs font-bold tracking-wide text-[#FDFDFD]">AI FocusRoom</span>
         </div>
 
         {/* Nav */}
@@ -114,20 +116,10 @@ export default function MainLayout({ children }) {
           {/* Profile */}
           <div className="mt-3 pt-3 border-t border-[#2A2D33]">
             <button
-              onClick={() => setProfileOpen(v => !v)}
+              aria-label="Sidebar account menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(v => !v)}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-white/[0.04] transition-colors group"
             >
-              {profile?.avatar_url ? (
-                <img
-                  src={profile.avatar_url}
-                  alt={profile?.full_name || ''}
-                  className="w-7 h-7 rounded-full object-cover border border-[#2A2D33]"
-                />
-              ) : (
-                <div className="w-7 h-7 rounded-full flex items-center justify-center bg-gradient-to-br from-[#B36357] to-[#6366F1] text-[#FDFDFD] text-[10px] font-bold border border-[#2A2D33]">
-                  {profile?.full_name ? profile.full_name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() : '?'}
-                </div>
-              )}
+              <ProfileAvatar src={profile?.avatar_url} name={profile?.full_name || profile?.username || ''} className="w-7 h-7 rounded-full object-cover border border-[#2A2D33] text-[10px]" />
               <div className="flex-1 min-w-0 text-left">
                 <p className="text-[11px] font-semibold text-[#FDFDFD] truncate">{profile?.full_name || 'User'}</p>
                 <p className="text-[9px] text-[#737171] truncate">{user?.email || ''}</p>
@@ -136,16 +128,10 @@ export default function MainLayout({ children }) {
             </button>
             {profileOpen && (
               <div className="mt-1 mx-1 bg-[#1D1D22] border border-[#2A2D33] rounded-lg overflow-hidden">
-                <button onClick={async () => {
-                    const supabase = createClient();
-                    await supabase.auth.signOut();
-                    router.push('/login');
-                    router.refresh();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10 transition-colors">
+                <SignOutForm className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10 transition-colors">
                   <LogOut className="w-3.5 h-3.5" />
                   Sign out
-                </button>
+                </SignOutForm>
               </div>
             )}
           </div>
@@ -158,15 +144,15 @@ export default function MainLayout({ children }) {
       )}
 
       {/* ── Mobile Sidebar ── */}
-      <aside className={`fixed top-0 bottom-0 left-0 z-50 w-[220px] bg-[#1D1D22] border-r border-[#2A2D33] flex flex-col transform transition-transform duration-200 ease-out lg:hidden ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside id="mobile-navigation" aria-label="Main navigation" aria-modal="true" role="dialog" className={`fixed top-0 bottom-0 left-0 z-50 w-[min(86vw,280px)] bg-[#1D1D22] border-r border-[#2A2D33] flex flex-col transform transition-transform duration-200 ease-out lg:hidden ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="h-14 flex items-center justify-between px-5 border-b border-[#2A2D33]">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[#B36357] flex items-center justify-center">
               <BookOpen className="w-3.5 h-3.5 text-white stroke-[2.5]" />
             </div>
-            <span className="text-xs font-bold text-[#FDFDFD]">FocusRoom</span>
+            <span className="text-xs font-bold text-[#FDFDFD]">AI FocusRoom</span>
           </div>
-          <button onClick={() => setSidebarOpen(false)} className="p-1 text-[#737171] hover:text-[#FDFDFD]">
+          <button aria-label="Close navigation" onClick={() => setSidebarOpen(false)} className="min-h-10 min-w-10 grid place-items-center rounded-lg text-[#9E9B9A] hover:bg-white/[0.05] hover:text-[#FDFDFD] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B36357]">
             <X className="w-4.5 h-4.5" />
           </button>
         </div>
@@ -182,15 +168,15 @@ export default function MainLayout({ children }) {
       <div className="flex-1 flex flex-col min-w-0">
 
         {/* Top Navbar */}
-        <header className="h-14 bg-[#1D1D22]/80 backdrop-blur-md border-b border-[#2A2D33] flex items-center justify-between px-4 lg:px-6 z-10 shrink-0">
+        <header className="h-14 bg-[#1D1D22]/80 backdrop-blur-md border-b border-[#2A2D33] flex items-center justify-between px-3 sm:px-4 lg:px-6 z-10 shrink-0">
           <div className="flex items-center gap-3">
-            <button onClick={() => setSidebarOpen(true)}
-              className="p-1.5 rounded-lg hover:bg-white/[0.04] text-[#737171] hover:text-[#FDFDFD] lg:hidden transition-colors">
+            <button aria-label="Open navigation" aria-controls="mobile-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}
+              className="min-h-10 min-w-10 grid place-items-center rounded-lg hover:bg-white/[0.04] text-[#9E9B9A] hover:text-[#FDFDFD] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B36357] lg:hidden transition-colors">
               <Menu className="w-4.5 h-4.5" />
             </button>
 
             {/* Search */}
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-[#0D0F12] border border-[#2A2D33] rounded-lg w-60 md:w-72 focus-within:border-[#B36357] transition-colors">
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-[#0D0F12] border border-[#2A2D33] rounded-lg w-60 md:w-72 focus-within:border-[#B36357] transition-colors">
               <Search className="w-3.5 h-3.5 text-[#737171] shrink-0" />
               <input
                 type="text"
@@ -203,8 +189,8 @@ export default function MainLayout({ children }) {
 
           {/* ── Right section: Streak · Bell · User ── */}
           <div className="flex items-center gap-3">
-            <StreakIndicator streakCount={streakCount} />
-            <NotificationBell />
+            {streakCount !== null && <StreakIndicator streakCount={streakCount} />}
+            <NotificationBell unreadCount={3} />
             <UserMenu />
           </div>
         </header>

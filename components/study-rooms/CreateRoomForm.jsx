@@ -8,25 +8,10 @@ import {
   ArrowLeft,
   Lock,
   Globe,
-  Clock,
-  Calendar,
   Users,
   BookOpen,
   Tag,
 } from 'lucide-react';
-
-/* ─── Static options ───────────────────────────────────────────── */
-const SUBJECT_OPTIONS = [
-  'Mathematics',
-  'Physics',
-  'Chemistry',
-  'Computer Science',
-  'Biology',
-  'History',
-  'Literature',
-  'Economics',
-  'Other',
-];
 
 const LANGUAGE_OPTIONS = ['English', 'Spanish', 'Hindi', 'French', 'German', 'Other'];
 
@@ -40,20 +25,6 @@ const MAX_MEMBERS_OPTIONS = [
 ];
 
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
-
-/* ─── Helpers ──────────────────────────────────────────────────── */
-function pad(n) {
-  return String(n).padStart(2, '0');
-}
-
-/** Build a human-readable scheduled string from date + time parts */
-function buildScheduledLabel(date, hour, minute, ampm) {
-  if (!date) return 'Scheduled';
-  const d = new Date(date + 'T00:00:00');
-  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const dayNames   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  return `${dayNames[d.getDay()]} ${monthNames[d.getMonth()]} ${d.getDate()} at ${pad(hour)}:${pad(minute)} ${ampm}`;
-}
 
 /* ─── Shared input/select classes ─────────────────────────────── */
 const inputCls =
@@ -83,8 +54,7 @@ export default function CreateRoomForm() {
 
   /* Basic info */
   const [name, setName]             = useState('');
-  const [subject, setSubject]       = useState('Mathematics');
-  const [customSubject, setCustomSubject] = useState('');
+  const [subject, setSubject]       = useState('');
   const [difficulty, setDifficulty] = useState('Medium');
   const [language, setLanguage]     = useState('English');
   const [customLanguage, setCustomLanguage] = useState('');
@@ -94,14 +64,6 @@ export default function CreateRoomForm() {
 
   /* Room settings */
   const [visibility, setVisibility] = useState('public'); // 'public' | 'private'
-  const [roomCode, setRoomCode]     = useState('');       // auto-generate if empty
-
-  /* Timing */
-  const [isLive, setIsLive] = useState(true);
-  const [schedDate, setSchedDate]   = useState('');       // YYYY-MM-DD
-  const [schedHour, setSchedHour]   = useState(6);        // 1-12
-  const [schedMinute, setSchedMinute] = useState(0);      // 0-59
-  const [schedAmpm, setSchedAmpm]   = useState('PM');
 
   /* Submission */
   const [error, setError]           = useState('');
@@ -109,13 +71,10 @@ export default function CreateRoomForm() {
   const [isSuccess, setIsSuccess]   = useState(false);
 
   /* ── Derived values ─────────────────────────────────────────── */
-  const resolvedSubject  = subject  === 'Other' ? customSubject.trim()  : subject;
+  const resolvedSubject  = subject.trim();
   const resolvedLanguage = language === 'Other' ? customLanguage.trim() : language;
   const resolvedMax      = maxMembers === 'other' ? Number(customMax) || 0 : Number(maxMembers);
-  const scheduledLabel   = buildScheduledLabel(schedDate, schedHour, schedMinute, schedAmpm);
 
-  /* Today's date for min attribute */
-  const todayStr = new Date().toISOString().split('T')[0];
 
   /* ── Submit ─────────────────────────────────────────────────── */
   const handleSubmit = async (e) => {
@@ -125,9 +84,6 @@ export default function CreateRoomForm() {
     if (!name.trim())           return setError('Please enter a room name.');
     if (!resolvedSubject)       return setError('Please specify a subject.');
     if (!description.trim())    return setError('Please enter a description.');
-    if (!isLive && !schedDate)  return setError('Please select a scheduled date.');
-    if (subject === 'Other' && !customSubject.trim())
-                                return setError('Please enter a custom subject name.');
     if (language === 'Other' && !customLanguage.trim())
                                 return setError('Please enter a custom language.');
     if (maxMembers === 'other' && (!customMax || isNaN(Number(customMax)) || Number(customMax) < 2))
@@ -143,7 +99,6 @@ export default function CreateRoomForm() {
       max_members: resolvedMax,
       difficulty,
       language:    resolvedLanguage,
-      room_code:   roomCode.trim() || undefined,
     });
 
     setIsSubmitting(false);
@@ -191,37 +146,35 @@ export default function CreateRoomForm() {
 
           {/* Room Name */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-ink-secondary uppercase tracking-wider">
+            <label htmlFor="study-room-name" className="block text-xs font-semibold text-ink-secondary uppercase tracking-wider">
               Room Name
             </label>
             <input
               type="text"
+              id="study-room-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className={inputCls}
-              placeholder="e.g., Late Night Calculus Review"
+              placeholder="e.g., Study Session Review"
               maxLength={60}
             />
           </div>
 
           {/* Subject */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-ink-secondary uppercase tracking-wider">
+            <label htmlFor="study-room-subject" className="block text-xs font-semibold text-ink-secondary uppercase tracking-wider">
               Subject
             </label>
-            <select value={subject} onChange={(e) => setSubject(e.target.value)} className={selectCls}>
-              {SUBJECT_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            {subject === 'Other' && (
-              <input
-                type="text"
-                value={customSubject}
-                onChange={(e) => setCustomSubject(e.target.value)}
-                className={`${inputCls} mt-2 animate-fade-in`}
-                placeholder="Enter subject name…"
-                maxLength={40}
-              />
-            )}
+            <input
+              type="text"
+              id="study-room-subject"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              className={inputCls}
+              placeholder="Enter a subject or topic"
+              maxLength={100}
+              required
+            />
           </div>
 
           {/* Description */}
@@ -361,137 +314,6 @@ export default function CreateRoomForm() {
               </div>
             </button>
           </div>
-
-          {/* Optional custom room code */}
-          {visibility === 'private' && (
-            <div className="space-y-1.5 animate-fade-in">
-              <label className="block text-xs font-semibold text-ink-secondary uppercase tracking-wider">
-                Room Code <span className="normal-case font-normal text-ink-muted">(optional — auto-generated if blank)</span>
-              </label>
-              <input
-                type="text"
-                value={roomCode}
-                onChange={(e) => setRoomCode(e.target.value.toUpperCase().slice(0, 8))}
-                className={inputCls}
-                placeholder="e.g., STUDY42"
-                maxLength={8}
-              />
-            </div>
-          )}
-
-        </Section>
-
-        {/* ── 4. Session Timing ────────────────────────────────── */}
-        <Section icon={Clock} title="Session Timing">
-
-          {/* Toggle */}
-          <div className="flex bg-canvas border border-[#2A2D33] p-1 rounded-lg w-fit">
-            {[
-              { label: '🔴  Live Now', val: true },
-              { label: '📅  Schedule', val: false },
-            ].map(({ label, val }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => setIsLive(val)}
-                className={`px-5 py-2 text-xs font-semibold rounded-md transition-all duration-200 ${
-                  isLive === val
-                    ? 'bg-accent text-white shadow-sm'
-                    : 'text-ink-secondary hover:text-ink'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Scheduled date + time picker */}
-          {!isLive && (
-            <div className="space-y-4 animate-fade-in">
-
-              {/* Date */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-ink-secondary uppercase tracking-wider">
-                  Date
-                </label>
-                <input
-                  type="date"
-                  value={schedDate}
-                  min={todayStr}
-                  onChange={(e) => setSchedDate(e.target.value)}
-                  className={inputCls}
-                  style={{ colorScheme: 'dark' }}
-                />
-              </div>
-
-              {/* Time — Hour / Minute / AM-PM */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-ink-secondary uppercase tracking-wider">
-                  Start Time
-                </label>
-                <div className="flex items-center gap-2">
-
-                  {/* Hour */}
-                  <div className="flex-1 space-y-1">
-                    <p className="text-[11px] text-ink-muted text-center">Hour</p>
-                    <select
-                      value={schedHour}
-                      onChange={(e) => setSchedHour(Number(e.target.value))}
-                      className={selectCls}
-                    >
-                      {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-                        <option key={h} value={h}>{pad(h)}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <span className="text-ink-muted text-lg font-bold mt-5">:</span>
-
-                  {/* Minute */}
-                  <div className="flex-1 space-y-1">
-                    <p className="text-[11px] text-ink-muted text-center">Min</p>
-                    <select
-                      value={schedMinute}
-                      onChange={(e) => setSchedMinute(Number(e.target.value))}
-                      className={selectCls}
-                    >
-                      {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
-                        <option key={m} value={m}>{pad(m)}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* AM / PM */}
-                  <div className="flex-1 space-y-1">
-                    <p className="text-[11px] text-ink-muted text-center">AM/PM</p>
-                    <div className="grid grid-cols-2 gap-1 bg-canvas border border-[#2A2D33] p-1 rounded-lg">
-                      {['AM', 'PM'].map((ap) => (
-                        <button
-                          key={ap}
-                          type="button"
-                          onClick={() => setSchedAmpm(ap)}
-                          className={`py-2 text-xs font-semibold rounded-md transition-all duration-200 ${
-                            schedAmpm === ap
-                              ? 'bg-accent text-white'
-                              : 'text-ink-secondary hover:text-ink'
-                          }`}
-                        >
-                          {ap}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Preview */}
-                {schedDate && (
-                  <p className="text-xs text-accent font-medium mt-2">
-                    📅 Session starts: {scheduledLabel}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
 
         </Section>
 

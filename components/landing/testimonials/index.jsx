@@ -10,9 +10,9 @@ const testimonials = [
         avatar: "PS",
         avatarColor: "bg-pink-500/15 text-pink-400",
         stars: 5,
-        quote: "studyroom completely changed how I prepare for exams. The AI doubt solver saves me hours every week — it explains concepts better than most textbooks.",
+        quote: "AI FocusRoom completely changed how I prepare for exams. The AI doubt solver saves me hours every week — it explains concepts better than most textbooks.",
         date: "2026-07-01",
-        source: "Review from studyroom.app"
+        source: "Review from AI FocusRoom"
     },
     {
         name: "Alex Chen",
@@ -22,7 +22,7 @@ const testimonials = [
         stars: 5,
         quote: "The smart matching found me a study group that was perfect for my schedule. We've been going strong for 3 months now. Best study app I've used.",
         date: "2026-06-18",
-        source: "Review from studyroom.app"
+        source: "Review from AI FocusRoom"
     },
     {
         name: "Maria Garcia",
@@ -32,7 +32,7 @@ const testimonials = [
         stars: 5,
         quote: "I love the Pomodoro timer integration with the study rooms. Keeps everyone focused and accountable. My productivity has literally doubled.",
         date: "2026-06-25",
-        source: "Review from studyroom.app"
+        source: "Review from AI FocusRoom"
     },
     {
         name: "Raj Patel",
@@ -42,7 +42,7 @@ const testimonials = [
         stars: 5,
         quote: "The analytics dashboard is incredible — I can see exactly where my time goes and which subjects need more attention. Data-driven studying is the way.",
         date: "2026-07-10",
-        source: "Review from studyroom.app"
+        source: "Review from AI FocusRoom"
     },
     {
         name: "Sophie Williams",
@@ -52,7 +52,7 @@ const testimonials = [
         stars: 5,
         quote: "The whiteboard feature is so clutch for group case studies. Being able to diagram ideas together in real-time while video chatting is a game-changer.",
         date: "2026-07-12",
-        source: "Review from studyroom.app"
+        source: "Review from AI FocusRoom"
     },
 ]
 
@@ -79,7 +79,7 @@ export default function Testimonials() {
     }, [maxIndex])
 
     return (
-        <section id="testimonials" className="py-10 md:py-14 bg-black relative overflow-hidden">
+        <section id="testimonials" className="py-10 md:py-14 bg-transparent relative overflow-hidden">
             {/* Background ambient glow */}
             <div className="absolute right-0 top-0 w-[300px] h-[300px] rounded-full bg-brand-violet/3 blur-[120px] pointer-events-none" />
 

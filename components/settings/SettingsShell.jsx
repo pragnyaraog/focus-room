@@ -14,8 +14,8 @@ const navItems = [
   { id: 'notifications', label: 'Notifications', icon: Bell },
 ];
 
-export default function SettingsShell({ isLoading = false, initialProfile = null, userId = null, userEmail = null }) {
-  const [activeSection, setActiveSection] = useState('profile');
+export default function SettingsShell({ isLoading = false, initialProfile = null, userId = null, userEmail = null, sessionReference = null, initialSection = 'profile' }) {
+  const [activeSection, setActiveSection] = useState(initialSection);
   const [isFading, setIsFading] = useState(false);
   const [toast, setToast] = useState({ open: false, message: '' });
 
@@ -87,7 +87,7 @@ export default function SettingsShell({ isLoading = false, initialProfile = null
               />
             </div>
             <div className={activeSection === 'security' ? 'block' : 'hidden'}>
-              <SecuritySettingsSection showToast={showToast} isLoading={isLoading} />
+              <SecuritySettingsSection sessionReference={sessionReference} showToast={showToast} isLoading={isLoading} />
             </div>
             <div className={activeSection === 'notifications' ? 'block' : 'hidden'}>
               <NotificationSettingsSection showToast={showToast} isLoading={isLoading} />

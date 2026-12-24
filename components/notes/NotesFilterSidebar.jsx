@@ -47,9 +47,7 @@ export default function NotesFilterSidebar({
         })}
       </div>
 
-      <div className="border-t border-[#2A2D33]" />
-
-      {/* Subjects */}
+      {subjects.length > 0 && <><div className="border-t border-[#2A2D33]" />
       <div className="space-y-2">
         <h3 className="text-[10px] font-bold text-[#737171] uppercase tracking-wider px-3">
           Subjects
@@ -82,7 +80,7 @@ export default function NotesFilterSidebar({
             );
           })}
         </div>
-      </div>
+      </div></>}
     </aside>
   );
 }

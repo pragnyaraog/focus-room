@@ -11,7 +11,7 @@ const defaultParticipants = [
 ];
 
 export default function RoomHeader({ onInvite, onLeave }) {
-  const [roomName, setRoomName] = useState('Organic Chemistry — Reaction Mechanisms');
+  const [roomName, setRoomName] = useState('Study Room');
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(roomName);
   const [elapsed, setElapsed] = useState(0);

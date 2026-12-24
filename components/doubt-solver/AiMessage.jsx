@@ -3,13 +3,13 @@
 import React, { useState } from 'react';
 import { Sparkles, ChevronRight, AlertCircle } from 'lucide-react';
 import CodeBlock from './CodeBlock';
-import CitationChip from './CitationChip';
+import GroundedAnswer from './GroundedAnswer';
 import StreamingIndicator from './StreamingIndicator';
 import MessageActionsRow from './MessageActionsRow';
 
 export default function AiMessage({ message, onRegenerate }) {
   const [stepsOpen, setStepsOpen] = useState(message.showStepsByDefault || false);
-  const { text = '', steps = [], citation = null, isStreaming = false, isTyping = false, isError = false } = message;
+  const { text = '', steps = [], isStreaming = false, isTyping = false, isError = false } = message;
 
   // Custom premium markdown/formula parser
   const renderFormattedText = (rawText) => {
@@ -88,29 +88,14 @@ export default function AiMessage({ message, onRegenerate }) {
     });
   };
 
-  // Helper to parse bold, italic and math markers ($formula$)
-  const parseInlineStyles = (rawLine) => {
-    // Escape HTML tags to prevent XSS
-    let escaped = rawLine
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
-    // Inline math formulas: $formula$
-    escaped = escaped.replace(
-      /\$([^\$]+)\$/g,
-      '<span class="font-mono bg-[#8B5CF6]/10 px-1 py-0.5 rounded text-[#8B5CF6] text-[10px] italic">$1</span>'
-    );
-
-    // Bold: **text**
-    escaped = escaped.replace(/\*\*([^\*]+)\*\*/g, '<strong class="text-[#FDFDFD] font-semibold">$1</strong>');
-
-    // Italic: *text* or _text_
-    escaped = escaped.replace(/\*([^\*]+)\*/g, '<em class="italic text-[#9E9B9A]">$1</em>');
-    escaped = escaped.replace(/_([^_]+)_/g, '<em class="italic text-[#9E9B9A]">$1</em>');
-
-    return <span dangerouslySetInnerHTML={{ __html: escaped }} />;
-  };
+  // Render the legacy Markdown subset as React text and elements.
+  const parseInlineStyles = (line) => line.split(/(\$[^$]+\$|\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_)/g)
+    .map((part, index) => {
+      if (index % 2 === 0) return part;
+      if (part.startsWith('$')) return <code key={index} className="rounded bg-[#8B5CF6]/10 px-1">{part.slice(1, -1)}</code>;
+      if (part.startsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>;
+      return <em key={index}>{part.slice(1, -1)}</em>;
+    });
 
   // Typing loading animation
   if (isTyping) {
@@ -154,7 +139,7 @@ export default function AiMessage({ message, onRegenerate }) {
           </div>
           <div className="bg-red-950/10 border border-red-500/20 rounded-xl rounded-tl-none p-4 max-w-[640px] text-xs">
             <p className="text-[#9E9B9A] mb-3 leading-relaxed">
-              Something went wrong while compiling the model vector search embeddings.
+              {text || 'Could not answer this question. Please try again.'}
             </p>
             {onRegenerate && (
               <button
@@ -187,7 +172,9 @@ export default function AiMessage({ message, onRegenerate }) {
 
         <div className="bg-[#8B5CF6]/[0.02] border-l-2 border-[#8B5CF6]/40 rounded-r-xl p-4 max-w-[640px]">
           {/* Formatted body */}
-          <div className="space-y-3">{renderFormattedText(text)}</div>
+          {message.grounding
+            ? <GroundedAnswer key={message.answerRevision} message={message} />
+            : <div className="space-y-3">{renderFormattedText(text)}</div>}
 
           {/* Collapsible steps section */}
           {steps && steps.length > 0 && (
@@ -221,13 +208,7 @@ export default function AiMessage({ message, onRegenerate }) {
             </div>
           )}
 
-          {/* Citation Chip block */}
-          {citation && (
-            <div className="mt-4 pt-3 border-t border-[#2A2D33]/40 flex flex-wrap gap-2">
-              <CitationChip filename={citation.filename} page={citation.page} />
-            </div>
-          )}
-
+          {message.notice && <p role="status" className="mt-3 text-xs text-slate-300">{message.notice}</p>}
           {/* Action Hover utilities */}
           {!isStreaming && (
             <MessageActionsRow messageText={text} onRegenerate={onRegenerate} />

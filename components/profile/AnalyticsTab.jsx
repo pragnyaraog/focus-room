@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { getSubjectBreakdown, getTopicScores, getWeeklyHoursByWeek } from '@/app/actions/profile-analytics';
 
-export default function AnalyticsTab() {
+export default function AnalyticsTab({ userId = null }) {
   const [loading, setLoading] = useState(true);
   const [weeklyHours, setWeeklyHours] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -14,9 +14,9 @@ export default function AnalyticsTab() {
     async function fetchAll() {
       try {
         const [weeklyRes, subjectRes, topicRes] = await Promise.all([
-          getWeeklyHoursByWeek(4),
-          getSubjectBreakdown(),
-          getTopicScores(),
+          getWeeklyHoursByWeek(4, userId),
+          getSubjectBreakdown(userId),
+          getTopicScores(userId),
         ]);
 
         if (weeklyRes?.data) setWeeklyHours(weeklyRes.data);
@@ -32,7 +32,7 @@ export default function AnalyticsTab() {
       }
     }
     fetchAll();
-  }, []);
+  }, [userId]);
 
   const maxHours = weeklyHours.length > 0 ? Math.max(...weeklyHours, 0.01) : 0.01;
 
@@ -59,96 +59,109 @@ export default function AnalyticsTab() {
 
   return (
     <div className="space-y-10">
-      {/* Weekly Sparkline */}
+      {/* Weekly Hours Bar Chart */}
       <section>
-        <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#737171] mb-4">Study Hours (Last 4 Weeks)</h3>
+        <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#737171] mb-4">
+          Weekly Study Hours
+        </h3>
         <div className="p-6 rounded-xl border border-[#2A2D33] bg-[#1D1D22]">
-          {weeklyHours.length === 0 || weeklyHours.every(h => h === 0) ? (
-            <p className="text-sm text-[#737171] text-center py-4">No study sessions recorded yet.</p>
-          ) : (
-            <div className="flex items-end gap-4 h-32">
-              {weeklyHours.map((hours, i) => {
-                const heightPercent = (hours / maxHours) * 100;
+          {weeklyHours.length > 0 ? (
+            <div className="flex items-end justify-between gap-4 h-36 pt-4">
+              {weeklyHours.map((h, i) => {
+                const heightPercent = Math.max(12, Math.round((h / maxHours) * 100));
                 return (
-                  <div key={i} className="flex-1 flex flex-col justify-end items-center gap-2 group">
-                    <div className="w-full relative bg-[#0D0F12] rounded-t-sm max-w-[40px]">
+                  <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
+                    <span className="text-[10px] font-bold text-[#9E9B9A] group-hover:text-[#FDFDFD]">
+                      {h}h
+                    </span>
+                    <div className="w-full max-w-[48px] bg-[#0D0F12] rounded-lg h-24 flex items-end p-1">
                       <div
-                        className="w-full bg-[#B36357] rounded-t-sm transition-all duration-500"
                         style={{ height: `${heightPercent}%` }}
+                        className="w-full bg-[#B36357] group-hover:bg-[#C96C5E] rounded-md transition-all duration-300"
                       />
-                      {/* Tooltip on hover */}
-                      <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-[#2A2D33] text-[#FDFDFD] text-[10px] px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
-                        {hours} hrs
-                      </div>
                     </div>
-                    <span className="text-[10px] font-semibold text-[#737171]">Week {i + 1}</span>
+                    <span className="text-[10px] font-medium text-[#737171]">
+                      Week {i + 1}
+                    </span>
                   </div>
                 );
               })}
             </div>
-          )}
-        </div>
-      </section>
-
-      {/* Subject Breakdown */}
-      <section>
-        <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#737171] mb-4">Subject Breakdown</h3>
-        <div className="space-y-4 p-6 rounded-xl border border-[#2A2D33] bg-[#1D1D22]">
-          {subjects.length === 0 ? (
-            <p className="text-sm text-[#737171] text-center py-2">No subject data recorded yet.</p>
           ) : (
-            subjects.map(subject => (
-              <div key={subject.name} className="space-y-1.5">
-                <div className="flex justify-between text-xs font-semibold">
-                  <span className="text-[#FDFDFD]">{subject.name}</span>
-                  <span className="text-[#9E9B9A]">{subject.percent}%</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-[#0D0F12] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${subject.color}`}
-                    style={{ width: `${subject.percent}%` }}
-                  />
-                </div>
-              </div>
-            ))
+            <p className="text-xs text-[#737171] text-center py-6">
+              No weekly study data available yet.
+            </p>
           )}
         </div>
       </section>
 
-      {/* Strongest / Weakest Topics */}
+      {/* Subject Distribution */}
       <section>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <div className="space-y-4">
-            <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#737171]">Strongest Topics</h3>
-            <div className="p-4 rounded-xl border border-[#22C55E]/20 bg-[#22C55E]/5 space-y-2">
-              {strongest.length === 0 ? (
-                <p className="text-xs text-[#737171]">No topic data yet.</p>
-              ) : (
-                strongest.map((t) => (
-                  <div key={`${t.subject}-${t.topic}`} className="flex justify-between text-xs">
-                    <span className="font-semibold text-[#FDFDFD]">{t.topic}</span>
-                    <span className="text-[#22C55E] font-bold">{t.score_percentage}%</span>
+        <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#737171] mb-4">
+          Subject Breakdown
+        </h3>
+        <div className="p-6 rounded-xl border border-[#2A2D33] bg-[#1D1D22]">
+          {subjects.length > 0 ? (
+            <div className="space-y-4">
+              {subjects.map((s) => (
+                <div key={s.name} className="space-y-1.5">
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span className="text-[#FDFDFD]">{s.name}</span>
+                    <span className="text-[#9E9B9A]">{s.percent}%</span>
                   </div>
-                ))
-              )}
+                  <div className="w-full bg-[#0D0F12] h-2.5 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${s.percent}%` }}
+                      className={`h-full ${s.color || 'bg-[#B36357]'} rounded-full transition-all duration-500`}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
+          ) : (
+            <p className="text-xs text-[#737171] text-center py-6">
+              No subject study logs yet.
+            </p>
+          )}
+        </div>
+      </section>
 
-          <div className="space-y-4">
-            <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#737171]">Needs Review</h3>
-            <div className="p-4 rounded-xl border border-[#C15B4E]/20 bg-[#C15B4E]/5 space-y-2">
-              {needsReview.length === 0 ? (
-                <p className="text-xs text-[#737171]">No topic data yet.</p>
-              ) : (
-                needsReview.map((t) => (
-                  <div key={`${t.subject}-${t.topic}`} className="flex justify-between text-xs">
-                    <span className="font-semibold text-[#FDFDFD]">{t.topic}</span>
-                    <span className="text-[#C15B4E] font-bold">{t.score_percentage}%</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+      {/* Strengths & Weaknesses */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div className="p-5 rounded-xl border border-[#2A2D33] bg-[#1D1D22]">
+          <h4 className="text-xs font-bold text-[#22C55E] uppercase tracking-wider mb-3">
+            Strongest Topics
+          </h4>
+          {strongest.length > 0 ? (
+            <ul className="space-y-2">
+              {strongest.map((t, idx) => (
+                <li key={idx} className="flex justify-between text-xs">
+                  <span className="text-[#FDFDFD]">{t.topic}</span>
+                  <span className="font-bold text-[#22C55E]">{t.score_percentage}%</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-[#737171]">Complete quizzes to identify strong topics.</p>
+          )}
+        </div>
+
+        <div className="p-5 rounded-xl border border-[#2A2D33] bg-[#1D1D22]">
+          <h4 className="text-xs font-bold text-[#D9A441] uppercase tracking-wider mb-3">
+            Needs Review
+          </h4>
+          {needsReview.length > 0 ? (
+            <ul className="space-y-2">
+              {needsReview.map((t, idx) => (
+                <li key={idx} className="flex justify-between text-xs">
+                  <span className="text-[#FDFDFD]">{t.topic}</span>
+                  <span className="font-bold text-[#D9A441]">{t.score_percentage}%</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-[#737171]">No review topics identified.</p>
+          )}
         </div>
       </section>
     </div>

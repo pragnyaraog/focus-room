@@ -2,11 +2,12 @@
 
 import React, { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Users, Clock, Radio, Sparkles, Bookmark, MoreHorizontal, Calendar, Lock, Globe } from 'lucide-react';
+import { Users, Clock, Radio, Bookmark, MoreHorizontal, Calendar, Lock, Globe } from 'lucide-react';
 
 export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const roomFull = !room.isMember && room.currentMembers >= room.maxMembers;
 
   const handleJoinClick = (e) => {
     e.stopPropagation();
@@ -80,7 +81,7 @@ export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 text-xs text-ink-muted font-mono">
             {room.isLive ? (
-              <><Clock className="w-3.5 h-3.5 text-accent" /> {room.timer || '00:00:00'}</>
+              <><Clock className="w-3.5 h-3.5 text-accent" /> {room.userSpentTime || room.timer || '00:00:00'}</>
             ) : (
               <><Calendar className="w-3.5 h-3.5" /> {room.startTime}</>
             )}
@@ -90,9 +91,6 @@ export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
               Created: {room.createdLabel}
             </div>
           )}
-          <div className="flex items-center gap-1 text-[11px] text-[#8B5CF6] font-medium">
-            <Sparkles className="w-3 h-3" /> {room.aiMatch}% Match
-          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -111,12 +109,12 @@ export default function RoomCard({ room, onJoinPrivate, onJoinSuccess }) {
           </button>
           <button
             onClick={handleJoinClick}
-            disabled={isPending}
+            disabled={isPending || roomFull}
             className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors shadow-lg shadow-accent/20 bg-accent text-white ${
               isPending ? 'opacity-60 cursor-not-allowed' : 'hover:bg-accent-hover'
             }`}
           >
-            {isPending ? 'Joining…' : room.isPrivate ? 'Enter Code' : 'Join Room'}
+            {isPending ? 'Joining…' : roomFull ? 'Room full' : room.isMember ? 'Rejoin Room' : room.isPrivate ? 'Enter Code' : 'Join Room'}
           </button>
         </div>
       </div>

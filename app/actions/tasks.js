@@ -34,7 +34,7 @@ function formatTaskRow(row) {
     id: row.id,
     owner_id: row.owner_id,
     title: row.title,
-    subject: row.subject || 'General',
+    subject: row.subject || '',
     priority: row.priority || 'medium',
     due_date: row.due_date,
     dueDate: dueDateObj ? dueDateObj.toISOString() : null,
@@ -76,7 +76,7 @@ export async function createTask(arg1, arg2, arg3, arg4) {
   const payload = {
     owner_id: user.id,
     title: title ? title.trim() : 'Untitled Task',
-    subject: subject ? subject.trim() : 'General',
+    subject: subject ? subject.trim() : '',
     priority: ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
     due_date: formattedDueDate,
     is_completed: false

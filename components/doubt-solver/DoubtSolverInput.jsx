@@ -2,22 +2,35 @@
 
 import React, { useRef, useEffect, useState } from 'react';
 import { Paperclip, Send, X, File, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { EXPLANATION_PREFERENCES } from '@/lib/langgraph/study-plan.mjs';
 import SubjectModeSelector from './SubjectModeSelector';
-import { processDocumentFromStorage } from '@/app/actions/documents';
+import { listUnfinishedDocumentUploads, processDocumentFromStorage } from '@/app/actions/documents';
+import { MAX_BYTES, MAX_PAGES, MAX_CHARACTERS, MAX_CHUNKS } from '@/lib/documents/limits.mjs';
 import { createClient } from '@/lib/supabase/client';
 
 export default function DoubtSolverInput({
+  preference = 'auto',
+  setPreference,
+  pending = false,
+  loading = false,
+  roomScope = false,
   query = '',
   setQuery,
-  subject = 'General',
+  subject = '',
   setSubject,
-  attachedFile = null,
+  attachedFile: draftAttachment = null,
   setAttachedFile,
   onSubmit,
   textareaRef,
 }) {
   const fileInputRef = useRef(null);
   const supabase = createClient();
+  const busy = useRef(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploads, setUploads] = useState(null);
+  const [outcomes, setOutcomes] = useState({});
+  const attachedFile = draftAttachment && (outcomes[draftAttachment.storagePath] || draftAttachment);
+  const [recoveryError, setRecoveryError] = useState('');
 
   // Auto-resize textarea height
   useEffect(() => {
@@ -37,96 +50,151 @@ export default function DoubtSolverInput({
     }
   };
 
-  const handleFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function runUpload(operation) {
+    if (busy.current) return;
+    busy.current = true;
+    setUploadBusy(true);
+    try { await operation(); }
+    catch { setRecoveryError('The upload operation failed. Check unfinished uploads before trying again.'); }
+    finally {
+      busy.current = false;
+      setUploadBusy(false);
+    }
+  }
 
-    if (file.size > 10 * 1024 * 1024) {
-      alert("File too large. File exceeds the 10 MB limit.");
+  function updateAttachment(file, status, details = {}) {
+    const next = { ...file, status, ...details };
+    setOutcomes((previous) => ({ ...previous, [file.storagePath]: next }));
+    setAttachedFile((current) => current?.storagePath === file.storagePath ? next : current);
+  }
+
+  async function processFile(file) {
+    updateAttachment(file, 'Processing...');
+    try {
+      const result = await processDocumentFromStorage({
+        storagePath: file.storagePath, fileName: file.name, fileType: file.type, roomId: file.roomId ?? null,
+      });
+      if (result.success) {
+        updateAttachment(file, 'Ready', { id: result.documentId, pageCount: result.pageCount });
+        setUploads((items) => items?.filter(({ path }) => path !== file.storagePath) ?? null);
+      } else {
+        updateAttachment(file, 'error', { error: result.error });
+      }
+    } catch {
+      updateAttachment(file, 'error', { error: 'Could not confirm indexing. Retry the same upload.' });
+    }
+  }
+
+  async function handleFileChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setRecoveryError('');
+    if (!['application/pdf', 'text/plain'].includes(file.type) || !file.size || file.size > MAX_BYTES ||
+        !file.name.trim() || file.name.length > 180 || /[\\/\p{Cc}\p{Cf}]/u.test(file.name)) {
+      setRecoveryError('Select a non-empty PDF or UTF-8 text file of at most 10 MiB with a safe filename.');
       return;
     }
 
-    // 1. Show uploading state immediately
-    const initialFileState = {
-      name: file.name,
-      size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-      type: file.type,
-      status: 'Uploading...', // Use specific status strings for the UI
-      error: null,
-    };
-    setAttachedFile(initialFileState);
-
-    try {
-      // 2. Authenticate the user
-      const { data: { user }, error: authErr } = await supabase.auth.getUser();
-      if (authErr || !user) {
-        throw new Error("You must be logged in to upload documents.");
+    await runUpload(async () => {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      if (error || !user) {
+        setRecoveryError('Sign in to upload a document.');
+        return;
       }
-
-      // 3. Upload directly to Supabase Storage
-      const storagePath = `${user.id}/${Date.now()}_${file.name}`;
-      const { error: uploadErr } = await supabase.storage
-        .from('documents')
-        .upload(storagePath, file, {
-          cacheControl: '3600',
-          upsert: false,
-        });
-
-      if (uploadErr) {
-        throw new Error(`Upload failed: ${uploadErr.message}`);
-      }
-
-      // 4. Update state to Processing
-      setAttachedFile(prev => ({ ...prev, status: 'Processing...' }));
-
-      // 5. Call server action to extract, chunk, and embed the file
-      const result = await processDocumentFromStorage({
-        storagePath,
-        fileName: file.name,
-        fileType: file.type,
-      });
-      
-      if (result.success) {
-        setAttachedFile({
-          ...initialFileState,
-          status: 'Ready',
-          id: result.documentId,
-        });
+      const suffix = file.type === 'application/pdf' ? 'pdf' : 'txt';
+      const attachment = {
+        name: file.name, type: file.type, status: 'Uploading...',
+        storagePath: `${user.id}/${crypto.randomUUID()}.${suffix}`,
+      };
+      setAttachedFile(attachment);
+      const result = await supabase.storage.from('documents').upload(attachment.storagePath, file, { upsert: false });
+      if (result.error) {
+        updateAttachment(attachment, 'error', { error: 'Upload could not be confirmed. Check unfinished uploads or select the file again.' });
       } else {
-        throw new Error(result.error || 'Failed to process document');
+        await processFile(attachment);
       }
-    } catch (err) {
-      setAttachedFile({
-        ...initialFileState,
-        status: 'error',
-        error: err.message || 'An unexpected error occurred.',
-      });
+    });
+  }
+
+  async function checkUploads() {
+    setRecoveryError('');
+    await runUpload(async () => {
+      const result = await listUnfinishedDocumentUploads();
+      if (result.error) setRecoveryError(result.error);
+      else setUploads(result.uploads);
+    });
+  }
+
+  async function removeUpload(file) {
+    setRecoveryError('');
+    if (file.status === 'Ready' || !file.storagePath) {
+      setAttachedFile(null);
+      return;
     }
-  };
+    await runUpload(async () => {
+      const { data, error } = await supabase.storage.from('documents').remove([file.storagePath]);
+      if (error || !data?.length) {
+        setRecoveryError('Removal could not be confirmed. Check unfinished uploads or retry removal.');
+        return;
+      }
+      setAttachedFile((current) => current?.storagePath === file.storagePath ? null : current);
+      setUploads((items) => items?.filter(({ path }) => path !== file.storagePath) ?? null);
+    });
+  }
 
-  const handleRemoveFile = () => {
-    setAttachedFile(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const handleSend = () => {
-    if (isSendDisabled) return;
-    onSubmit(query.trim(), attachedFile);
-  };
-
-    const isProcessing = attachedFile?.status === 'Uploading...' || attachedFile?.status === 'Processing...';
-    const isSendDisabled = (!query.trim() && !attachedFile) || isProcessing;
+  const isProcessing = uploadBusy;
+  const composerBusy = isProcessing || pending || loading;
+  const isReady = attachedFile?.status === 'Ready';
+  const isSendDisabled = composerBusy || Boolean(attachedFile && !isReady) || (!query.trim() && !isReady);
+  function handleSend() {
+    if (!busy.current && !isSendDisabled) onSubmit(query.trim(), attachedFile);
+  }
 
     return (
       <div className="w-full bg-[#1D1D22] border-t border-[#2A2D33] p-4 select-none">
         <div className="max-w-[720px] mx-auto space-y-3">
           {/* Top bar: Subject Mode Selector */}
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <SubjectModeSelector value={subject} onChange={setSubject} />
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              Explanation mode
+              <select value={preference} onChange={(event) => setPreference(event.target.value)} disabled={composerBusy}
+                className="rounded border border-white/15 bg-[#1D1D22] px-2 py-1 text-xs text-[#FDFDFD]">
+                {Object.entries(EXPLANATION_PREFERENCES).map(([value, label]) =>
+                  <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-300">
+            <p>Document scope · {attachedFile
+              ? isReady ? `Selected document: ${attachedFile.name}` : 'Waiting for selected document'
+              : roomScope ? 'Room collection' : 'Personal collection'}</p>
+            {pending && <p role="status">Preparing study response…</p>}
           </div>
 
+          <p className="text-xs text-slate-400">
+            PDF or UTF-8 text up to 10 MiB, {MAX_PAGES} PDF pages, {MAX_CHARACTERS.toLocaleString('en-US')} characters
+            and {MAX_CHUNKS} chunks. Scanned pages require OCR.
+          </p>
+          <button type="button" disabled={composerBusy} onClick={() => void checkUploads()}
+            className="text-xs text-[#e48e7d]">Check unfinished uploads</button>
+          {recoveryError && <p role="alert" className="text-xs text-red-300">{recoveryError}</p>}
+          {uploads?.length === 0 && <p role="status" className="text-xs text-slate-400">No unfinished uploads.</p>}
+          {uploads?.map(({ path, mime, title, status, room_id: roomId }) => {
+            const file = { storagePath: path, type: mime, name: title, roomId };
+            return <div key={path} className="flex flex-wrap gap-2 text-xs">
+              <span>{title} · {status}</span>
+              <button type="button" disabled={composerBusy} className="text-[#e48e7d]" onClick={() => {
+                void runUpload(async () => {
+                  setAttachedFile({ ...file, status: 'Processing...' });
+                  await processFile(file);
+                });
+              }}>Index upload</button>
+              <button type="button" disabled={composerBusy} className="text-[#e48e7d]"
+                onClick={() => void removeUpload(file)}>Remove upload</button>
+            </div>;
+          })}
           {/* Textarea container card */}
           <div className="relative border border-[#2A2D33] bg-[#0D0F12]/40 rounded-xl overflow-hidden focus-within:border-[#B36357] focus-within:ring-1 focus-within:ring-[#B36357]/20 transition duration-150 flex flex-col">
             {/* File Attachment Preview Bar */}
@@ -150,7 +218,7 @@ export default function DoubtSolverInput({
                     <p className="text-[11px] font-semibold text-[#FDFDFD] truncate max-w-[200px] sm:max-w-md">
                       {attachedFile.name}
                     </p>
-                    <p className="text-[9px] text-[#737171] font-medium">
+                    <p role={attachedFile.status === 'error' ? 'alert' : 'status'} className="text-[9px] text-[#737171] font-medium">
                       {attachedFile.status === 'Uploading...' && 'Uploading...'}
                       {attachedFile.status === 'Processing...' && 'Processing...'}
                       {attachedFile.status === 'Ready' && 'Ready'}
@@ -159,10 +227,16 @@ export default function DoubtSolverInput({
                     </p>
                   </div>
                 </div>
+                {attachedFile.status === 'error' && attachedFile.storagePath && (
+                  <button type="button" disabled={composerBusy} className="px-2 text-xs text-[#e48e7d]"
+                    onClick={() => void runUpload(() => processFile(attachedFile))}>Retry indexing</button>
+                )}
                 <button
-                  onClick={handleRemoveFile}
+                  onClick={() => void removeUpload(attachedFile)}
+                  disabled={composerBusy}
+                  type="button"
                   className="p-1 rounded-full text-[#737171] hover:text-[#FDFDFD] hover:bg-[#2A2D33]/40 transition"
-                  title="Remove attached file"
+                  title={isReady ? "Detach file" : "Remove uploaded file"}
                   aria-label="Remove attachment"
               >
                 <X className="h-3 w-3" />
@@ -176,17 +250,18 @@ export default function DoubtSolverInput({
             <button
               onClick={() => fileInputRef.current?.click()}
               className="p-2 rounded-lg hover:bg-[#2A2D33]/60 text-[#737171] hover:text-[#FDFDFD] transition shrink-0 outline-none focus-visible:ring-1 focus-visible:ring-[#B36357]"
-              title="Attach study sheet or document (PDF/Image)"
+              title="Attach PDF or UTF-8 text"
               aria-label="Attach file"
-              disabled={isProcessing}
+              disabled={composerBusy}
             >
               <Paperclip className="h-4 w-4" />
             </button>
             <input
               type="file"
               ref={fileInputRef}
+              disabled={composerBusy}
               onChange={handleFileChange}
-              accept="application/pdf,image/*"
+              accept="application/pdf,text/plain"
               className="hidden"
             />
 

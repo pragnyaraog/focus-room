@@ -94,8 +94,8 @@ export function usePresence({ roomId, user }) {
 
     const channel = supabase.channel(`room:${roomId}`, {
       config: {
+        private: true,
         presence: { key: user.id },
-        // Allow broadcast from self so whiteboard/webrtc echo-test works
         broadcast: { self: false, ack: false },
       },
     });

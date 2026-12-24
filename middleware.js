@@ -1,96 +1,70 @@
+import { fetchWithTimeout } from './lib/supabase/fetch-helper.js';
+import { getSupabaseConfig } from '@/lib/supabase/config';
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
-import { fetchWithTimeout } from './lib/supabase/fetch-helper';
+import { protectedApi, protectedPage, safeDestination } from '@/lib/auth/rules';
+import { appOrigin } from '@/lib/auth/origin';
+import { recoveryCookie } from '@/lib/auth/recovery';
+import { protectedIdentity, protectionFailure } from '@/lib/auth/protected';
 
 export async function middleware(request) {
-  let supabaseResponse = NextResponse.next({ request });
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
+  const api = protectedApi(pathname);
+  const page = protectedPage(pathname);
+  const authRoute = pathname.startsWith('/auth/') ||
+    ['/login', '/signup', '/mfa', '/reset-password', '/verify-email', '/forgot-password', '/callback'].includes(pathname);
 
-  // 1. Skip auth checks for static files and assets to prevent performance hit
-  const isStaticFile = pathname.includes('.') || pathname.startsWith('/assets') || pathname.startsWith('/images');
-
-  // 2. Skip auth checks for public marketing pages
-  const isPublicRoute =
-    pathname === '/' ||
-    pathname.startsWith('/about') ||
-    pathname.startsWith('/contact') ||
-    pathname.startsWith('/faq') ||
-    pathname.startsWith('/features') ||
-    pathname.startsWith('/how-it-works') ||
-    pathname.startsWith('/privacy') ||
-    pathname.startsWith('/terms');
-
-  const isAuthRoute =
-    pathname.startsWith('/login') ||
-    pathname.startsWith('/signup') ||
-    pathname.startsWith('/auth') ||
-    pathname.startsWith('/forgot-password') ||
-    pathname.startsWith('/reset-password') ||
-    pathname.startsWith('/verify-email');
-
-  // If it's a static file or a public marketing page (not an auth page where we want to redirect logged-in users),
-  // we do not need to call the remote Supabase API to check session state.
-  if (isStaticFile || (isPublicRoute && !isAuthRoute)) {
-    return supabaseResponse;
+  // Next's middleware URL can use the server's internal hostname.
+  const origin = api || page || authRoute ? appOrigin() : null;
+  if (origin && request.headers.get('host')?.toLowerCase() !== new URL(origin).host) {
+    return NextResponse.json({ error: 'invalid_host' }, {
+      status: 400,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   }
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co',
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key',
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
-          supabaseResponse = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
-          );
-        },
-      },
-      global: {
-        fetch: fetchWithTimeout,
-      },
+  if (!api && !page) {
+    const response = NextResponse.next();
+    if (authRoute) {
+      response.headers.set('Cache-Control', 'private, no-store');
+      response.headers.set('Referrer-Policy', 'no-referrer');
     }
-  );
-
-  // IMPORTANT: Do not run any code between createServerClient and
-  // supabase.auth.getUser(). A subtle bug can cause session loss.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  // Redirect unauthenticated users away from protected routes
-  if (!user && !isAuthRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    return NextResponse.redirect(url);
+    return response;
   }
 
-  // Redirect authenticated users away from auth pages
-  if (user && isAuthRoute && !pathname.startsWith('/auth')) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/dashboard';
-    return NextResponse.redirect(url);
+  const { url, anonKey } = getSupabaseConfig();
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(url, anonKey, {
+    global: { fetch: (input, init) => fetchWithTimeout(input, { ...init, cache: 'no-store' }) },
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(updates, headers = {}) {
+        for (const { name, value } of updates) request.cookies.set(name, value);
+        response = NextResponse.next({ request });
+        for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
+        for (const { name, value, options } of updates) response.cookies.set(name, value, options);
+      },
+    },
+  });
+  const { status } = await protectedIdentity(supabase.auth, request.cookies.get(recoveryCookie)?.value);
+  const failure = protectionFailure(status);
+  if (failure) {
+    let denied;
+    if (api || request.method !== 'GET') {
+      denied = NextResponse.json({ error: failure.code }, { status: failure.status });
+    } else {
+      const target = new URL(failure.path, origin);
+      if (status !== 'recovery') target.searchParams.set('next', safeDestination(pathname + search));
+      denied = NextResponse.redirect(target);
+    }
+    for (const cookie of response.cookies.getAll()) denied.cookies.set(cookie);
+    for (const header of ['Expires', 'Pragma']) {
+      if (response.headers.has(header)) denied.headers.set(header, response.headers.get(header));
+    }
+    response = denied;
   }
-
-  return supabaseResponse;
+  response.headers.set('Cache-Control', 'private, no-store');
+  return response;
 }
 
-export const config = {
-  matcher: [
-    /*
-     * Match all request paths except for the ones starting with:
-     * - api (API routes)
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     */
-    '/((?!api|_next/static|_next/image|favicon.ico).*)',
-  ],
-};
-
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };

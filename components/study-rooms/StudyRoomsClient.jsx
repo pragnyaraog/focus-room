@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useMemo, useEffect, useRef, useTransition } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import RoomStats from './RoomStats';
 import SearchBar from './SearchBar';
@@ -9,39 +9,82 @@ import RoomTabs from './RoomTabs';
 import RoomFilters from './RoomFilters';
 import RoomCard from './RoomCard';
 import SidebarWidgets from './SidebarWidgets';
-import { joinRoom, joinRoomByCode } from '@/app/actions/rooms';
+import { joinRoom, joinRoomByCode, getMyJoinedRoomsAction, getPublicRoomMemberCounts } from '@/app/actions/rooms';
+import { getUserRoomStudyTimes } from '@/app/actions/analytics';
+import { toast } from '@/components/ui/toast';
 
 const ROOMS_PER_PAGE = 3;
 
-export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRooms = [] }) {
+export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRooms = [], viewerUserId = null }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('All Rooms');
   const [filters, setFilters] = useState({});
 
-  const [publicRooms] = useState(initialPublicRooms);
-  const [myRooms]     = useState(initialMyRooms);
-
-  // Dynamic state for recently joined rooms list
+  const [publicRooms, setPublicRooms] = useState(initialPublicRooms);
+  const [myRooms, setMyRooms] = useState(initialMyRooms);
+  const [roomStudyTimes, setRoomStudyTimes] = useState({});
   const [recentlyJoinedRooms, setRecentlyJoinedRooms] = useState([]);
+  const isFetchingRef = useRef(false);
 
-  // Pagination states
-  const [currentPage, setCurrentPage] = useState(1);
+  // Fetch updated user room study times & recently joined rooms
+  const refreshData = async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    try {
+      const [timesRes, joinedRes, countsRes] = await Promise.all([
+        getUserRoomStudyTimes(),
+        getMyJoinedRoomsAction(),
+        getPublicRoomMemberCounts(publicRooms.map((room) => room.id)),
+      ]);
 
-  // Join by Code states
-  const [isJoinModalOpen, setIsJoinModalOpen]         = useState(false);
-  const [selectedPrivateRoom, setSelectedPrivateRoom] = useState(null);
-  const [inputCode, setInputCode]                     = useState('');
-  const [joinError, setJoinError]                     = useState('');
-  const [joinSuccess, setJoinSuccess]                 = useState('');
+      if (timesRes?.data) {
+        setRoomStudyTimes(timesRes.data);
+      }
 
-  const [, startTransition] = useTransition();
+      // Always update — even if empty (user may have left all rooms)
+      if (joinedRes?.data) {
+        setRecentlyJoinedRooms(joinedRes.data.slice(0, 5));
+        setMyRooms(joinedRes.data);
+      }
+      if (countsRes?.data) {
+        const counts = new Map(countsRes.data.map((row) => [row.room_id, row.member_count]));
+        setPublicRooms((current) => {
+          const changed = current.some((room) => counts.has(room.id) && room.currentMembers !== counts.get(room.id));
+          return changed ? current.map((room) => counts.has(room.id)
+            ? { ...room, currentMembers: counts.get(room.id) }
+            : room) : current;
+        });
+      }
+    } catch (e) {
+      console.error('Failed to refresh rooms data:', e);
+    } finally {
+      isFetchingRef.current = false;
+    }
+  };
 
-  // Build recently joined from myRooms on mount
+  // Re-run whenever the pathname changes back to /study-rooms (i.e. user returns from a room)
   useEffect(() => {
-    if (myRooms.length > 0) {
+    if (pathname === '/study-rooms') {
+      refreshData();
+    }
+  }, [pathname, publicRooms]);
+
+  // Also run on mount and window focus
+  useEffect(() => {
+    refreshData();
+    const onFocus = () => refreshData();
+    window.addEventListener('focus', onFocus);
+    const timer = window.setInterval(refreshData, 30000);
+    return () => { window.removeEventListener('focus', onFocus); window.clearInterval(timer); };
+  }, [publicRooms]);
+
+  // Build initial recently joined from myRooms if state empty
+  useEffect(() => {
+    if (myRooms.length > 0 && recentlyJoinedRooms.length === 0) {
       setRecentlyJoinedRooms(
-        myRooms.slice(0, 4).map((r) => ({
+        myRooms.slice(0, 5).map((r) => ({
           id: r.id,
           name: r.name,
           subject: r.subject,
@@ -53,11 +96,40 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
     }
   }, [myRooms]);
 
-  // Derive rooms list depending on active tab
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Join by Code states
+  const [isJoinModalOpen, setIsJoinModalOpen]         = useState(false);
+  const [selectedPrivateRoom, setSelectedPrivateRoom] = useState(null);
+  const [inputCode, setInputCode]                     = useState('');
+  const [joinError, setJoinError]                     = useState('');
+  const [joinSuccess, setJoinSuccess]                 = useState('');
+
+  const [, startTransition] = useTransition();
+
+  // Derive rooms list depending on active tab and inject user spent time
   const rooms = useMemo(() => {
-    if (activeTab === 'My Rooms') return myRooms;
-    return publicRooms;
-  }, [activeTab, publicRooms, myRooms]);
+    const rawList = activeTab === 'My Rooms' ? myRooms : publicRooms;
+    return rawList.map((r) => {
+      const spentTime = roomStudyTimes[r.id] || r.timer || r.userSpentTime || '00:00:00';
+      return {
+        ...r,
+        timer: spentTime,
+        userSpentTime: spentTime,
+      };
+    });
+  }, [activeTab, publicRooms, myRooms, roomStudyTimes]);
+
+  const subjects = useMemo(() => [...new Set(
+    [...publicRooms, ...myRooms].map((room) => room.subject?.trim()).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b)), [publicRooms, myRooms]);
+  const languages = useMemo(() => [...new Set(
+    [...publicRooms, ...myRooms].map((room) => room.language?.trim()).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b)), [publicRooms, myRooms]);
+  const difficulties = useMemo(() => [...new Set(
+    [...publicRooms, ...myRooms].map((room) => room.difficulty?.trim()).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b)), [publicRooms, myRooms]);
 
   // Reset pagination when filters change
   useEffect(() => {
@@ -69,23 +141,15 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
     // Live Rooms: rooms whose status === 'active' (normaliseRoom sets isLive = status === 'active')
     const liveRooms = publicRooms.filter((r) => r.isLive).length;
 
-    // Students Online: real member count across all active rooms (normaliseRoom sets currentMembers = members.length)
-    const studentsOnline = publicRooms.reduce((acc, r) => acc + (r.currentMembers || 0), 0);
-
-    // Rooms Starting Soon: 0 — no scheduling column exists in the study_rooms schema.
-    // When a scheduled_at column is added, replace with:
-    //   publicRooms.filter(r => !r.isLive && r.scheduledAt && new Date(r.scheduledAt) - Date.now() <= 30 * 60 * 1000).length
-    const startingSoon = 0;
-
-    // Today's Sessions: rooms created today (created_at is available on every normalised room row)
+    const memberships = publicRooms.reduce((sum, room) => sum + (room.currentMembers || 0), 0);
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
-    const todaysSessions = publicRooms.filter((r) => {
+    const roomsCreatedToday = publicRooms.filter((r) => {
       if (!r.created_at) return false;
       return new Date(r.created_at) >= todayStart;
     }).length;
 
-    return { liveRooms, studentsOnline, startingSoon, todaysSessions };
+    return { liveRooms, memberships, roomsCreatedToday };
   }, [publicRooms]);
 
   const filteredRooms = useMemo(() => {
@@ -125,12 +189,13 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
   }, [filteredRooms, currentPage]);
 
   const handleJoinSuccess = (room) => {
+    // Optimistically update the recently joined list immediately
     setRecentlyJoinedRooms((prev) => {
       const filtered = prev.filter((r) => r.id !== room.id);
       return [
         { id: room.id, name: room.name, subject: room.subject, lastJoined: 'Just now' },
         ...filtered,
-      ].slice(0, 4);
+      ].slice(0, 5);
     });
   };
 
@@ -138,25 +203,28 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
     const { error } = await joinRoom(room.id);
     if (error) {
       if (error.error === 'not_authenticated') {
-        alert('Authentication error: You must be logged in to join a study room.');
+          toast({ title: 'Sign in required', description: 'Sign in to join this study room.', variant: 'destructive' });
         return;
       }
       if (error.error === 'room_full') {
-        alert('This room is full.');
+        const refreshedCounts = await getPublicRoomMemberCounts([room.id]);
+        const currentMembers = refreshedCounts.data?.find((row) => row.room_id === room.id)?.member_count;
+        if (Number.isInteger(currentMembers)) {
+          setPublicRooms((current) => current.map((entry) => entry.id === room.id ? { ...entry, currentMembers } : entry));
+        }
+          toast({ title: 'Room full', description: 'This room has reached its member limit.', variant: 'destructive' });
         return;
       }
-      alert(error.message || 'Failed to join room.');
+      toast({ title: 'Could not join room', description: error.message || 'Please try again.', variant: 'destructive' });
       return;
     }
 
     handleJoinSuccess(room);
-    window.open(`/study-rooms/${room.id}`, '_blank');
+    router.push(`/study-rooms/${room.id}`);
   };
 
   const handleJoinByCodeSubmit = async () => {
     const cleanedCode = inputCode.trim().toUpperCase();
-    console.log('=== CLIENT JOIN BY CODE: DEVELOPMENT LOGS ===');
-    console.log('room_code used by Join by Code:', cleanedCode);
 
     if (!cleanedCode) {
       setJoinError('Please enter a room code.');
@@ -187,7 +255,7 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
     setJoinSuccess('');
 
     // Redirect to the room page
-    window.open(`/study-rooms/${result.data.roomId}`, '_blank');
+    router.push(`/study-rooms/${result.data.roomId}`);
   };
 
   const renderPageNumbers = () => {
@@ -246,9 +314,8 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
       {/* Quick Stats */}
       <RoomStats
         liveRooms={stats.liveRooms}
-        studentsOnline={stats.studentsOnline}
-        startingSoon={stats.startingSoon}
-        todaysSessions={stats.todaysSessions}
+        memberships={stats.memberships}
+        roomsCreatedToday={stats.roomsCreatedToday}
       />
 
       {/* Main 70/30 Layout */}
@@ -257,7 +324,7 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
         {/* LEFT COLUMN: Room Discovery (70%) */}
         <div className="flex-1 w-full min-w-0">
           <RoomTabs activeTab={activeTab} setActiveTab={setActiveTab} />
-          <RoomFilters filters={filters} setFilters={setFilters} />
+          <RoomFilters filters={filters} setFilters={setFilters} subjects={subjects} languages={languages} difficulties={difficulties} />
 
           {paginatedRooms.length > 0 ? (
             <>
@@ -350,7 +417,7 @@ export default function StudyRoomsClient({ initialPublicRooms = [], initialMyRoo
                   setJoinError('');
                 }}
                 className="w-full bg-[#0D0F12] border border-[#2A2D33] rounded-lg px-3.5 py-2.5 text-sm text-ink placeholder-ink-muted focus:border-accent focus:outline-none transition-colors"
-                placeholder={selectedPrivateRoom ? 'Enter code' : 'e.g. CHEM202, PYTH404'}
+                placeholder={selectedPrivateRoom ? 'Enter code' : 'Enter room code'}
                 maxLength={10}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleJoinByCodeSubmit(); }}
               />

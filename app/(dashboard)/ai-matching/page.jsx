@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useMemo, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Sparkles } from 'lucide-react';
 import MatchingHeader from '@/components/matching/MatchingHeader';
 import MatchingFilters from '@/components/matching/MatchingFilters';
 import MatchList from '@/components/matching/MatchList';
@@ -14,15 +15,16 @@ import { useAuth } from '@/context/AuthContext';
 import { useStudyPartners } from '@/hooks/use-study-partners';
 import {
   getMyMatches,
+  getMatchDetail,
   inviteToStudy,
+  respondToStudyInvite,
   startChatWithMatch,
-  updateMatchPreferences,
   generateMatches,
 } from '@/app/actions/matching';
 
-const STATUS_OPTIONS = ['All Status', 'Online', 'Offline'];
+const STATUS_OPTIONS = ['All Status', 'Pending', 'Accepted', 'Rejected', 'Expired'];
 
-export default function AiStudyMatchingPage() {
+function AiStudyMatchingContent() {
   const router = useRouter();
   const { user } = useAuth();
 
@@ -39,6 +41,10 @@ export default function AiStudyMatchingPage() {
   } = useStudyPartners(user?.id);
 
   // ── Data ─────────────────────────────────────────────────────────────────
+  const searchParams = useSearchParams();
+  const chatParamUserId = searchParams.get('chat');
+
+  // --- Data: full list fetched once from server ---
   const [allStudents, setAllStudents] = useState([]);
 
   // ── Filters ──────────────────────────────────────────────────────────────
@@ -94,7 +100,37 @@ export default function AiStudyMatchingPage() {
     loadMatches();
   }, [loadMatches]);
 
-  // ── Client-side filter ────────────────────────────────────────────────────
+  // ── Check ?chat=[userId] query param to auto-open ChatDrawer ───────────
+  useEffect(() => {
+    if (!chatParamUserId) return;
+
+    async function openTargetChat() {
+      // 1. Check if student already exists in allStudents
+      const foundInList = allStudents.find(
+        (s) => s.id === chatParamUserId || s.user_id === chatParamUserId || s.matchId === chatParamUserId
+      );
+
+      if (foundInList) {
+        setChatDrawerStudent(foundInList);
+        setSelectedId(foundInList.id);
+      } else {
+        // 2. Fetch match detail dynamically
+        try {
+          const detailRes = await getMatchDetail(chatParamUserId);
+          if (detailRes?.data) {
+            setChatDrawerStudent(detailRes.data);
+            setSelectedId(detailRes.data.id);
+          }
+        } catch (err) {
+          console.error('[AiStudyMatchingPage] openTargetChat error:', err);
+        }
+      }
+    }
+
+    openTargetChat();
+  }, [chatParamUserId, allStudents]);
+
+  // ── Client-side filter (instant, no re-fetch) ────────────────────────────
   const students = useMemo(() => {
     let result = allStudents;
 
@@ -118,8 +154,7 @@ export default function AiStudyMatchingPage() {
     }
 
     if (status && status !== 'All Status') {
-      if (status === 'Online') result = result.filter((s) => s.online === true);
-      else if (status === 'Offline') result = result.filter((s) => s.online === false);
+      result = result.filter((student) => student.status === status.toLowerCase());
     }
 
     return result;
@@ -133,9 +168,6 @@ export default function AiStudyMatchingPage() {
       });
     });
     const dynamicList = Array.from(set).sort();
-    if (dynamicList.length === 0) {
-      return ['All Subjects', 'Physics', 'Mathematics', 'Chemistry', 'Computer Science'];
-    }
     return ['All Subjects', ...dynamicList];
   }, [allStudents]);
 
@@ -157,16 +189,16 @@ export default function AiStudyMatchingPage() {
   // ── Partner state for selected student ────────────────────────────────────
   const selectedRelationship = useMemo(() => {
     if (!selectedStudent) return 'none';
-    return getRelationship(selectedStudent.id);
+    return getRelationship(selectedStudent.user_id);
   }, [selectedStudent, getRelationship]);
 
   const selectedRequestId = useMemo(() => {
     if (!selectedStudent) return null;
     if (selectedRelationship === 'request_sent') {
-      return outgoing.find((r) => r.receiver_id === selectedStudent.id)?.id || null;
+      return outgoing.find((r) => r.receiver_id === selectedStudent.user_id)?.id || null;
     }
     if (selectedRelationship === 'request_received') {
-      return incoming.find((r) => r.sender_id === selectedStudent.id)?.id || null;
+      return incoming.find((r) => r.sender_id === selectedStudent.user_id)?.id || null;
     }
     return null;
   }, [selectedStudent, selectedRelationship, incoming, outgoing]);
@@ -184,7 +216,7 @@ export default function AiStudyMatchingPage() {
   const handleSendInvite = async (student, message) => {
     setInviteModalStudent(null);
     showToast(`Sending invite to ${student.name}...`);
-    const res = await inviteToStudy(student.id || student.matchId, message);
+    const res = await inviteToStudy(student.matchId, message);
     if (res.success) {
       showToast(`Invite sent to ${student.name}!`);
       loadMatches();
@@ -193,10 +225,21 @@ export default function AiStudyMatchingPage() {
     }
   };
 
+  const handleRespond = async (student, accept) => {
+    const result = await respondToStudyInvite(student.matchId, accept);
+    showToast(result.success ? (accept ? 'Invitation accepted.' : 'Invitation declined.') : 'Could not respond to the invitation.');
+    if (result.success) {
+      setChatDrawerStudent((current) => current?.id === student.id
+        ? { ...current, canRespond: false, status: accept ? 'accepted' : 'rejected' }
+        : current);
+      loadMatches();
+    }
+  };
+
   const handleSchedule = async (student) => {
     if (!student) return;
     showToast(`Creating private study session with ${student.name}...`);
-    const res = await startChatWithMatch(student.id || student.matchId);
+    const res = await startChatWithMatch(student.matchId);
     if (res.success && res.roomId) {
       router.push(`/study-rooms/${res.roomId}`);
     } else {
@@ -211,17 +254,8 @@ export default function AiStudyMatchingPage() {
   const handleRetry = () => loadMatches();
 
   const handleQuickSetup = async () => {
-    setIsGenerating(true);
-    showToast('Saving study preferences and generating AI matches...');
-    await updateMatchPreferences({
-      subjects: ['Physics', 'Mathematics', 'Chemistry'],
-      exam: 'JEE',
-      languages: ['English', 'Hindi'],
-      availability: 'Daily mornings & weekends',
-      goals: 'Master problem-solving and concept practice for exams',
-    });
-    setIsGenerating(false);
-    loadMatches();
+    showToast('Add your own subjects and study preferences in Profile settings.');
+    router.push('/settings');
   };
 
   const handleClearFilters = () => {
@@ -235,7 +269,7 @@ export default function AiStudyMatchingPage() {
   const handleSendRequest = async (student) => {
     if (!student) return;
     setActionLoading(true);
-    const res = await sendRequest(student.id);
+    const res = await sendRequest(student.user_id);
     showToast(res.success ? `Partner request sent to ${student.name}!` : (res.error || 'Failed to send request.'));
     setActionLoading(false);
   };
@@ -269,7 +303,7 @@ export default function AiStudyMatchingPage() {
   };
 
   return (
-    <div className="min-h-full bg-[#0D0F12] blueprint-grid text-[#FDFDFD]">
+    <div className="min-h-full bg-transparent text-[#FDFDFD]">
       <Toast
         open={toastOpen}
         onOpenChange={setToastOpen}
@@ -281,8 +315,8 @@ export default function AiStudyMatchingPage() {
           studentCount={allStudents.length}
           onGenerate={async () => {
             setIsGenerating(true);
-            showToast('Refreshed match scores with AI...');
-            await generateMatches();
+            const result = await generateMatches();
+            showToast(result.error?.message || 'Study partner suggestions updated.');
             setIsGenerating(false);
             loadMatches();
           }}
@@ -343,6 +377,7 @@ export default function AiStudyMatchingPage() {
               onDeclineRequest={handleDeclineRequest}
               onRemovePartner={handleRemovePartner}
               actionLoading={actionLoading}
+            onRespond={handleRespond}
             />
           </div>
         </div>
@@ -358,9 +393,28 @@ export default function AiStudyMatchingPage() {
       <ChatDrawer
         student={chatDrawerStudent}
         open={Boolean(chatDrawerStudent)}
-        onClose={() => setChatDrawerStudent(null)}
+        onClose={() => {
+          setChatDrawerStudent(null);
+          // Clear query param if present
+          if (chatParamUserId) {
+            router.replace('/ai-matching', { scroll: false });
+          }
+        }}
         onMessageSent={handleMessageSent}
+        onRespond={handleRespond}
       />
     </div>
+  );
+}
+
+export default function AiStudyMatchingPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-full bg-transparent p-8 flex items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#B36357] border-t-transparent" />
+      </div>
+    }>
+      <AiStudyMatchingContent />
+    </Suspense>
   );
 }

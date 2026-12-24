@@ -4,10 +4,10 @@ import { Sparkles, AlertTriangle } from 'lucide-react';
 const mockSuggestions = [
   {
     id: 1,
-    suggestion: "Based on your recent sessions, you might want to review Thermodynamics before Friday's group session.",
-    source: "Thermodynamics Quiz on July 14",
+    suggestion: "Based on your recent sessions, you might want to review Study Topic before Friday's group session.",
+    source: "Study Topic Quiz on July 14",
     linkText: "Review notes",
-    href: "/notes/thermodynamics"
+    href: "/notes"
   },
   {
     id: 2,
@@ -18,7 +18,7 @@ const mockSuggestions = [
   },
   {
     id: 3,
-    suggestion: "Amit has scheduled a study room for Rotational Mechanics. You share 80% subject alignment.",
+    suggestion: "Amit has scheduled a study room for Selected Topic. You share 80% subject alignment.",
     source: "Smart Match Engine",
     linkText: "View room details",
     href: "/study-rooms/new"

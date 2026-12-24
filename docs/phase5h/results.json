@@ -1,0 +1,174 @@
+{
+  "node": "v24.4.1",
+  "mode": "synthetic fixtures and mocked SDK",
+  "liveGemini": null,
+  "referenceRanking": {
+    "recallAt5": 1,
+    "precisionAt5": 0.25,
+    "mrr": 1,
+    "unanswerableWithEvidence": 0,
+    "unauthorized": 0,
+    "selectedViolations": 0,
+    "deletedOrUnfinished": 0,
+    "results": [
+      {
+        "label": "Alder timing",
+        "selected": [
+          "alder"
+        ],
+        "relevant": [
+          "alder:0"
+        ],
+        "ranked": [
+          "alder:0",
+          "alder:1"
+        ]
+      },
+      {
+        "label": "Birch volume",
+        "relevant": [
+          "birch:0"
+        ],
+        "ranked": [
+          "birch:0"
+        ]
+      },
+      {
+        "label": "Ambiguous timing or volume",
+        "selected": [
+          "alder",
+          "birch"
+        ],
+        "relevant": [
+          "alder:0",
+          "birch:0"
+        ],
+        "ranked": [
+          "alder:0",
+          "birch:0"
+        ]
+      },
+      {
+        "label": "Shared schedule",
+        "relevant": [
+          "room:0"
+        ],
+        "ranked": [
+          "room:0"
+        ]
+      },
+      {
+        "label": "Selected document lacks Birch volume",
+        "selected": [
+          "alder"
+        ],
+        "relevant": [],
+        "ranked": []
+      },
+      {
+        "label": "Unanswerable weather question",
+        "relevant": [],
+        "ranked": []
+      }
+    ]
+  },
+  "ingestion": {
+    "pages": 15,
+    "exact": 15
+  },
+  "quiz": {
+    "count": 15,
+    "correct": 15
+  },
+  "deck": {
+    "count": 15,
+    "distinct": 15,
+    "supported": 15
+  },
+  "negativeControls": {
+    "wrongKeyAccepted": true,
+    "wrongBackAccepted": true
+  },
+  "recommendations": {
+    "cases": 8,
+    "matched": 8,
+    "topicCases": 5,
+    "topicMatched": 5
+  },
+  "translatedScheduler": {
+    "cases": 10,
+    "matched": 10
+  },
+  "mockGraph": {
+    "supported": {
+      "embed": 20,
+      "count": 20,
+      "generate": 20,
+      "exposed": 0,
+      "reserved": 60,
+      "abstained": 0,
+      "failed": 0,
+      "validCitations": 20,
+      "questionSupported": 20,
+      "runs": 20,
+      "p50ms": 5.646,
+      "p95ms": 10.005
+    },
+    "noMatch": {
+      "embed": 20,
+      "count": 0,
+      "generate": 0,
+      "exposed": 0,
+      "reserved": 60,
+      "abstained": 20,
+      "failed": 0,
+      "validCitations": 0,
+      "questionSupported": 0,
+      "runs": 20,
+      "p50ms": 3.561,
+      "p95ms": 3.74
+    },
+    "denied": {
+      "embed": 0,
+      "count": 0,
+      "generate": 0,
+      "exposed": 0,
+      "reserved": 0,
+      "abstained": 0,
+      "failed": 20,
+      "validCitations": 0,
+      "questionSupported": 0,
+      "runs": 20,
+      "p50ms": 1.871,
+      "p95ms": 2.021
+    },
+    "outOfScope": {
+      "embed": 20,
+      "count": 0,
+      "generate": 0,
+      "exposed": 0,
+      "reserved": 60,
+      "abstained": 0,
+      "failed": 20,
+      "validCitations": 0,
+      "questionSupported": 0,
+      "runs": 20,
+      "p50ms": 3.464,
+      "p95ms": 3.718
+    },
+    "irrelevantHit": {
+      "embed": 20,
+      "count": 20,
+      "generate": 20,
+      "exposed": 0,
+      "reserved": 60,
+      "abstained": 0,
+      "failed": 0,
+      "validCitations": 20,
+      "questionSupported": 0,
+      "runs": 20,
+      "p50ms": 4.006,
+      "p95ms": 4.137
+    }
+  }
+}

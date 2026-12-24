@@ -96,7 +96,7 @@ export default function CreateEventModal({
           <input
             type="text"
             required
-            placeholder="e.g. Organic Chemistry Review"
+            placeholder="Add an event title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="w-full bg-[#0D0F12] border border-[#2A2D33] rounded-lg px-3 py-2 text-xs text-[#FDFDFD] placeholder-[#737171] focus:outline-none focus:border-[#B36357] transition-colors"

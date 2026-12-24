@@ -10,8 +10,8 @@ import {
   getDoubtSessionMessages,
   deleteDoubtSession,
   askDoubt,
+  regenerateDoubt,
 } from '@/app/actions/doubt-solver';
-import { uploadAndProcessDocument } from '@/app/actions/documents';
 
 /**
  * Assigns a date category label for the sidebar grouping.
@@ -32,6 +32,15 @@ function getDateCategory(dateString) {
   return 'Previous 7 Days';
 }
 
+function savedMessage(message) {
+  return {
+    id: message.id, role: message.sender === 'user' ? 'user' : 'assistant', text: message.content,
+    grounding: message.grounding, citationCount: message.citation_count,
+    replyToId: message.reply_to_id, answerRevision: message.answer_revision,
+    documentIds: message.retrieval_document_ids, preference: message.explanation_preference,
+  };
+}
+
 export default function DoubtSolverShell({ initialThreadId }) {
   const [threads, setThreads] = useState([]);
   const [activeThreadId, setActiveThreadId] = useState(initialThreadId || '');
@@ -47,9 +56,11 @@ export default function DoubtSolverShell({ initialThreadId }) {
 
   // Active inputs states (cached per thread on tab switch)
   const [query, setQuery] = useState('');
-  const [subject, setSubject] = useState('General');
+  const [subject, setSubject] = useState('');
   const [attachedFile, setAttachedFile] = useState(null);
-  const [rawFile, setRawFile] = useState(null);
+  const [preference, setPreference] = useState('auto');
+  const [pending, setPending] = useState(false);
+  const turnInFlight = useRef(false);
 
   const inputRef = useRef(null);
 
@@ -62,13 +73,14 @@ export default function DoubtSolverShell({ initialThreadId }) {
       if (success && mounted) {
         const mapped = sessions.map((s) => ({
           id: s.id,
+          roomId: s.room_id,
           title: s.title || 'Untitled Session',
-          subject: 'General',
+          subject: '',
           dateCategory: getDateCategory(s.created_at),
           messages: [],
           messagesLoaded: false,
           draftText: '',
-          draftSubject: 'General',
+          draftSubject: '',
           attachedFile: null,
         }));
         setThreads(mapped);
@@ -93,16 +105,10 @@ export default function DoubtSolverShell({ initialThreadId }) {
     async function loadMessages() {
       const { success, messages } = await getDoubtSessionMessages(activeThreadId);
       if (success && mounted) {
-        const mapped = messages.map((m) => ({
-          id: m.id,
-          role: m.sender === 'user' ? 'user' : 'assistant',
-          text: m.content,
-          citation: null,
-          steps: [],
-        }));
+        const mapped = messages.map(savedMessage);
         setThreads((prev) =>
           prev.map((t) => {
-            if (t.id === activeThreadId) {
+            if (t.id === activeThreadId && !t.messagesLoaded) {
               return { ...t, messages: mapped, messagesLoaded: true };
             }
             return t;
@@ -116,7 +122,7 @@ export default function DoubtSolverShell({ initialThreadId }) {
 
   // Save current drafts before switching thread ID
   const handleSelectThread = (nextThreadId) => {
-    if (nextThreadId === activeThreadId) return;
+    if (turnInFlight.current || nextThreadId === activeThreadId) return;
 
     setThreads((prev) =>
       prev.map((t) => {
@@ -125,6 +131,7 @@ export default function DoubtSolverShell({ initialThreadId }) {
             ...t,
             draftText: query,
             draftSubject: subject,
+            draftPreference: preference,
             attachedFile: attachedFile,
           };
         }
@@ -140,7 +147,8 @@ export default function DoubtSolverShell({ initialThreadId }) {
     const targetThread = threads.find((t) => t.id === activeThreadId);
     if (targetThread) {
       setQuery(targetThread.draftText || '');
-      setSubject(targetThread.draftSubject || 'General');
+      setSubject(targetThread.draftSubject || '');
+      setPreference(targetThread.draftPreference || 'auto');
       setAttachedFile(targetThread.attachedFile || null);
     }
   }, [activeThreadId]);
@@ -152,6 +160,7 @@ export default function DoubtSolverShell({ initialThreadId }) {
 
   // Handle Thread Deletion
   const handleDeleteThread = async (threadIdToDelete) => {
+    if (turnInFlight.current) return;
     setThreads((prev) => prev.filter((t) => t.id !== threadIdToDelete));
 
     if (activeThreadId === threadIdToDelete) {
@@ -167,19 +176,19 @@ export default function DoubtSolverShell({ initialThreadId }) {
   };
 
   // Handle New Thread Creation
-  const handleNewThread = async () => {
+  const handleNewThread = () => runTurn(async () => {
     const { success, session } = await createDoubtSession('New Doubt Session');
     if (!success || !session) return;
 
     const newThread = {
       id: session.id,
       title: session.title,
-      subject: 'General',
+      subject: '',
       dateCategory: 'Today',
       messages: [],
       messagesLoaded: true,
       draftText: '',
-      draftSubject: 'General',
+      draftSubject: '',
       attachedFile: null,
     };
 
@@ -192,6 +201,7 @@ export default function DoubtSolverShell({ initialThreadId }) {
             ...t,
             draftText: query,
             draftSubject: subject,
+            draftPreference: preference,
             attachedFile: attachedFile,
           };
         }
@@ -201,10 +211,11 @@ export default function DoubtSolverShell({ initialThreadId }) {
 
     setActiveThreadId(session.id);
     setQuery('');
-    setSubject('General');
+    setSubject('');
     setAttachedFile(null);
+    setPreference('auto');
     setTimeout(() => inputRef.current?.focus(), 50);
-  };
+  });
 
   // Prefill input box from Suggested Prompt Chips
   const handleSelectChip = (text) => {
@@ -212,262 +223,89 @@ export default function DoubtSolverShell({ initialThreadId }) {
     inputRef.current?.focus();
   };
 
-  // Submit user message and trigger RAG pipeline
-  const handleSubmitMessage = async (textToSend, fileToSend) => {
-    if (!textToSend && !fileToSend) return;
+  async function runTurn(operation) {
+    if (turnInFlight.current) return;
+    turnInFlight.current = true;
+    setPending(true);
+    try {
+      return await operation();
+    } finally {
+      turnInFlight.current = false;
+      setPending(false);
+    }
+  }
 
-    let currentSessionId = activeThreadId;
+  function updateThread(threadId, update) {
+    setThreads((previous) => previous.map((thread) => thread.id === threadId ? update(thread) : thread));
+  }
 
-    // If no active session, create one
-    if (!currentSessionId) {
-      const { success, session } = await createDoubtSession(
-        textToSend
-          ? textToSend.length > 32
-            ? textToSend.substring(0, 32) + '...'
-            : textToSend
-          : 'New Doubt Session'
-      );
-      if (!success || !session) return;
+  function answerMessage(result, original) {
+    if (result.success && result.aiMessage) return savedMessage({ ...result.aiMessage, sender: 'ai' });
+    if (original.replyToId) return {
+      ...original, isTyping: false, notice: result.notice || result.error || 'Could not regenerate this answer. Try again.',
+    };
+    return {
+      ...original, isTyping: false, isError: !result.notice, notice: null,
+      text: result.notice || result.error || 'Could not answer this question. Please try again.',
+    };
+  }
 
-      currentSessionId = session.id;
-
-      const newThread = {
-        id: session.id,
-        title: session.title,
-        subject: 'General',
-        dateCategory: 'Today',
-        messages: [],
-        messagesLoaded: true,
-        draftText: '',
-        draftSubject: 'General',
-        attachedFile: null,
-      };
-
-      setThreads((prev) => [newThread, ...prev]);
-      setActiveThreadId(session.id);
+  const handleSubmitMessage = (text, file) => runTurn(async () => {
+    if ((!text && !file) || (activeThread && !activeThread.messagesLoaded)) return;
+    let threadId = activeThreadId;
+    const userText = text || `Uploaded file: ${file.name}`;
+    if (!threadId) {
+      let created;
+      try { created = await createDoubtSession(userText.length > 32 ? userText.slice(0, 32) + '…' : userText); }
+      catch { return; }
+      if (!created.success || !created.session) return;
+      threadId = created.session.id;
+      setThreads((previous) => [{ id: threadId, title: created.session.title, dateCategory: 'Today',
+        messages: [], messagesLoaded: true, attachedFile: file, draftPreference: preference }, ...previous]);
+      setActiveThreadId(threadId);
     }
 
-    const userText = textToSend || `Uploaded file: ${fileToSend.name}`;
-    const userMsg = {
-      id: `msg-user-${Date.now()}`,
-      role: 'user',
-      text: userText,
-      file: fileToSend,
-    };
-
-    // Update active thread's title dynamically if it was a "New Doubt Session"
-    const hasDefaultTitle = activeThread?.title === 'New Doubt Session';
-    const cleanTitle = hasDefaultTitle
-      ? textToSend
-        ? textToSend.length > 32
-          ? textToSend.substring(0, 32) + '...'
-          : textToSend
-        : activeThread?.title
-      : activeThread?.title;
-
-    // Clear active layout inputs
+    const documentIds = file?.id ? [file.id] : null;
+    const userMessage = { id: crypto.randomUUID(), role: 'user', text: userText, file, documentIds, preference };
+    const placeholder = { id: crypto.randomUUID(), role: 'assistant', documentIds, isTyping: true };
     setQuery('');
-    setAttachedFile(null);
-
-    // AI placeholder response object
-    const aiPlaceholderId = `msg-ai-${Date.now()}`;
-    const aiPlaceholder = {
-      id: aiPlaceholderId,
-      role: 'assistant',
-      text: '',
-      isTyping: true,
-      isReading: false,
-      isStreaming: false,
-    };
-
-    // Append User + AI placeholder messages to state
-    setThreads((prev) =>
-      prev.map((t) => {
-        if (t.id === currentSessionId) {
-          return {
-            ...t,
-            title: cleanTitle || t.title,
-            messages: [...t.messages, userMsg, aiPlaceholder],
-          };
-        }
-        return t;
-      })
-    );
-
-    // Call askDoubt server action
+    updateThread(threadId, (thread) => ({
+      ...thread, messages: [...thread.messages, userMessage, placeholder], messagesLoaded: true,
+    }));
+    let result;
     try {
-      const { success, userMessage, aiMessage, citation, error } = await askDoubt(
-        currentSessionId,
-        userText,
-        null
-      );
+      result = await askDoubt(threadId, userText, documentIds ? { mode: 'selected', documentIds } : undefined, preference);
+    } catch { result = { success: false }; }
+    updateThread(threadId, (thread) => ({
+      ...thread,
+      messages: thread.messages.map((message) => {
+        if (message.id === placeholder.id) return answerMessage(result, placeholder);
+        if (message.id === userMessage.id && result.userMessage) return { ...message, id: result.userMessage.id };
+        return message;
+      }),
+    }));
+  });
 
-      if (success && aiMessage) {
-        setThreads((prev) =>
-          prev.map((t) => {
-            if (t.id === currentSessionId) {
-              return {
-                ...t,
-                messages: t.messages.map((m) => {
-                  if (m.id === aiPlaceholderId) {
-                    return {
-                      ...m,
-                      id: aiMessage.id,
-                      text: aiMessage.content,
-                      isTyping: false,
-                      isReading: false,
-                      isStreaming: false,
-                      citation: citation || null,
-                      steps: [],
-                    };
-                  }
-                  // Also update the user message with the real DB id
-                  if (m.id === userMsg.id && userMessage) {
-                    return { ...m, id: userMessage.id };
-                  }
-                  return m;
-                }),
-              };
-            }
-            return t;
-          })
-        );
-      } else {
-        // Error state
-        setThreads((prev) =>
-          prev.map((t) => {
-            if (t.id === currentSessionId) {
-              return {
-                ...t,
-                messages: t.messages.map((m) => {
-                  if (m.id === aiPlaceholderId) {
-                    return {
-                      ...m,
-                      isTyping: false,
-                      isReading: false,
-                      isError: true,
-                    };
-                  }
-                  return m;
-                }),
-              };
-            }
-            return t;
-          })
-        );
-      }
-    } catch (err) {
-      console.error('[handleSubmitMessage] askDoubt error:', err);
-      setThreads((prev) =>
-        prev.map((t) => {
-          if (t.id === currentSessionId) {
-            return {
-              ...t,
-              messages: t.messages.map((m) => {
-                if (m.id === aiPlaceholderId) {
-                  return {
-                    ...m,
-                    isTyping: false,
-                    isReading: false,
-                    isError: true,
-                  };
-                }
-                return m;
-              }),
-            };
-          }
-          return t;
-        })
-      );
+  const handleRegenerateMessage = (msgIndex) => runTurn(async () => {
+    const original = activeThread?.messages[msgIndex];
+    const previous = activeThread?.messages[msgIndex - 1];
+    if (!original || (!original.replyToId && previous?.role !== 'user')) return;
+    const threadId = activeThreadId;
+    const documentIds = original.documentIds ?? previous?.documentIds;
+    function updateAnswer(update) {
+      updateThread(threadId, (thread) => ({
+        ...thread, messages: thread.messages.map((message) => message.id === original.id ? update(message) : message),
+      }));
     }
-  };
-
-  // Re-trigger/regenerate response
-  const handleRegenerateMessage = async (msgIndex) => {
-    const userMsg = activeThread?.messages[msgIndex - 1];
-    const aiMsg = activeThread?.messages[msgIndex];
-    if (!userMsg || !aiMsg) return;
-
-    // Reset AI message in thread to typing status
-    setThreads((prev) =>
-      prev.map((t) => {
-        if (t.id === activeThreadId) {
-          const updatedMessages = [...t.messages];
-          updatedMessages[msgIndex] = {
-            ...aiMsg,
-            text: '',
-            isTyping: true,
-            isStreaming: false,
-            isError: false,
-            citation: null,
-            steps: [],
-          };
-          return { ...t, messages: updatedMessages };
-        }
-        return t;
-      })
-    );
-
+    updateAnswer((message) => ({ ...message, isTyping: true }));
+    let result;
     try {
-      const { success, aiMessage, citation } = await askDoubt(
-        activeThreadId,
-        userMsg.text,
-        null
-      );
-
-      if (success && aiMessage) {
-        setThreads((prev) =>
-          prev.map((t) => {
-            if (t.id === activeThreadId) {
-              const updatedMessages = [...t.messages];
-              updatedMessages[msgIndex] = {
-                ...updatedMessages[msgIndex],
-                id: aiMessage.id,
-                text: aiMessage.content,
-                isTyping: false,
-                isStreaming: false,
-                citation: citation || null,
-                steps: [],
-              };
-              return { ...t, messages: updatedMessages };
-            }
-            return t;
-          })
-        );
-      } else {
-        setThreads((prev) =>
-          prev.map((t) => {
-            if (t.id === activeThreadId) {
-              const updatedMessages = [...t.messages];
-              updatedMessages[msgIndex] = {
-                ...updatedMessages[msgIndex],
-                isTyping: false,
-                isError: true,
-              };
-              return { ...t, messages: updatedMessages };
-            }
-            return t;
-          })
-        );
-      }
-    } catch (err) {
-      console.error('[handleRegenerateMessage] error:', err);
-      setThreads((prev) =>
-        prev.map((t) => {
-          if (t.id === activeThreadId) {
-            const updatedMessages = [...t.messages];
-            updatedMessages[msgIndex] = {
-              ...updatedMessages[msgIndex],
-              isTyping: false,
-              isError: true,
-            };
-            return { ...t, messages: updatedMessages };
-          }
-          return t;
-        })
-      );
-    }
-  };
+      result = original.replyToId ? await regenerateDoubt(threadId, original.id)
+        : await askDoubt(threadId, previous.text, documentIds ? { mode: 'selected', documentIds } : undefined,
+          previous.preference ?? 'auto');
+    } catch { result = { success: false }; }
+    updateAnswer((message) => message.isTyping ? answerMessage(result, original) : message);
+  });
 
   return (
     <div className="flex h-[calc(100vh-60px)] w-full border border-[#2A2D33] rounded-xl bg-[#1D1D22]/10 overflow-hidden">
@@ -487,6 +325,10 @@ export default function DoubtSolverShell({ initialThreadId }) {
       <div className="flex-1 flex flex-col h-full relative">
         <ConversationColumn
           thread={activeThread}
+          preference={preference}
+          setPreference={setPreference}
+          pending={pending}
+          loading={isLoadingThreads || Boolean(activeThread && !activeThread.messagesLoaded)}
           query={query}
           setQuery={setQuery}
           subject={subject}

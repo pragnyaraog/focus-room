@@ -3,6 +3,10 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { AccessError, isUuid, requireActiveRoom, requireUser, safeError } from '@/lib/security/access';
+import { reserveQuota } from '@/lib/security/quota';
+import { generateRoomCode } from '@/lib/security/room-code';
+import { normaliseRoom } from '@/lib/supabase/queries/rooms';
 
 // ─── Internal helper ─────────────────────────────────────────────────────────
 
@@ -12,6 +16,11 @@ async function getAuthUser(supabase) {
     return { user: null, error: { error: 'not_authenticated', message: 'You must be signed in.' } };
   }
   return { user, error: null };
+}
+
+async function requireRoomAssurance(supabase) {
+  const { data, error } = await supabase.rpc('focusroom_aal_allowed');
+  if (error || data !== true) throw new AccessError(403, 'Complete the required account verification before joining a room.');
 }
 
 // ─── createRoom ──────────────────────────────────────────────────────────────
@@ -32,12 +41,21 @@ export async function createRoom(params) {
     return { data: null, error: { error: 'not_authenticated', message: 'Authentication required. You must be signed in to create a study room.' } };
   }
 
-  const name = (params.name || '').trim();
+  const { data: aalAllowed, error: aalError } = await supabase.rpc('focusroom_aal_allowed');
+  if (aalError || !aalAllowed) {
+    return { data: null, error: { error: 'mfa_required', message: 'Complete the required account verification before creating a room.' } };
+  }
+
+  const name = typeof params?.name === 'string' ? params.name.trim() : '';
   if (!name) return { data: null, error: { error: 'validation', message: 'Room name is required.' } };
 
   const maxMembers = Number(params.max_members);
-  if (!maxMembers || maxMembers < 2) {
+  if (!Number.isSafeInteger(maxMembers) || maxMembers < 2) {
     return { data: null, error: { error: 'validation', message: 'Max members must be at least 2.' } };
+  }
+  const subject = params?.subject === undefined ? '' : typeof params.subject === 'string' ? params.subject.trim() : null;
+  if (subject === null || subject.length > 100) {
+    return { data: null, error: { error: 'validation', message: 'Subject must be at most 100 characters.' } };
   }
 
   // 3. Every insert into study_rooms MUST include created_by: user.id
@@ -48,22 +66,11 @@ export async function createRoom(params) {
     return { data: null, error: { error: 'validation', message: 'Invalid authenticated user UUID format.' } };
   }
 
-  let roomCode = params.room_code ? params.room_code.trim().toUpperCase() : null;
-  if (!roomCode) {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    roomCode = '';
-    for (let i = 0; i < 8; i++) {
-      roomCode += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-  }
-
-  // 5. Remove any hardcoded IDs, mock users, or placeholder creator values (using user.id only).
-  // 8. Verify the inserted object matches the current database schema exactly.
-  // 9. If any required database column is missing from the insert, add it.
+  const roomCode = generateRoomCode();
   const insertPayload = {
     name,
-    description: (params.description || '').trim() || null,
-    subject: params.subject || 'General',
+    description: typeof params.description === 'string' ? params.description.trim() || null : null,
+    subject,
     status: 'active',
     is_private: Boolean(params.is_private),
     max_members: maxMembers,
@@ -73,334 +80,237 @@ export async function createRoom(params) {
     room_code: roomCode,
   };
 
-  // 7. Add temporary development logs before insert
-  console.log("=== STUDY ROOM CREATION: DEVELOPMENT LOGS ===");
-  console.log("Authenticated user:", JSON.stringify(user, null, 2));
-  console.log("user.id:", user.id);
-  console.log("generated room code:", roomCode);
-  console.log("room_code inserted into Supabase:", insertPayload.room_code);
-  console.log("Complete object being inserted:", JSON.stringify(insertPayload, null, 2));
-
-  const response = await supabase
+  const response = await createAdminClient()
     .from('study_rooms')
     .insert(insertPayload)
-    .select('id, room_code')
+    .select('id')
     .single();
 
-  console.log("Supabase response:", JSON.stringify(response, null, 2));
-  console.log("Supabase error:", JSON.stringify(response.error, null, 2));
-  console.log("room_code returned after insert:", response.data ? response.data.room_code : 'null');
-  console.log("=============================================");
-
   if (response.error) {
-    return { data: null, error: { error: 'db_error', message: response.error.message } };
+    return { data: null, error: { error: 'db_error', message: 'Could not create the room.' } };
   }
 
   revalidatePath('/study-rooms');
-  return { data: { id: response.data.id, room_code: response.data.room_code }, error: null };
+  return { data: { id: response.data.id }, error: null };
 }
 
-// ─── joinRoom ────────────────────────────────────────────────────────────────
+function admissionFailure(error) {
+  const code = { 400: 'validation', 401: 'not_authenticated', 403: 'not_authorized',
+    404: 'not_found', 409: 'room_full', 429: 'rate_limited', 503: 'unavailable' }[error?.status] || 'unavailable';
+  return { data: null, error: { error: code, message: safeError(error, 'Room admission is temporarily unavailable.') } };
+}
 
-/**
- * Inserts a room_members row for the current user after checking authentication
- * and verifying membership existence.
- * @returns {{ data: object | null, error: object | null }}
- */
+async function admitRoom(userId, roomId, roomCode = null) {
+  const { data, error } = await createAdminClient().rpc('admit_focusroom_member', {
+    p_actor: userId,
+    p_room_id: roomId,
+    p_code: roomCode,
+  }).abortSignal(AbortSignal.timeout(5000));
+
+  if (error) throw new AccessError(503, 'Room admission is temporarily unavailable.');
+  if (data?.status === 'full') throw new AccessError(409, 'This room is full.');
+  if (data?.status === 'denied') {
+    throw roomCode
+      ? new AccessError(404, 'No room found with this code.')
+      : new AccessError(403, 'Room unavailable or an invitation code is required.');
+  }
+  if (data?.status !== 'admitted' || !isUuid(data.room_id)) {
+    throw new AccessError(503, 'Room admission is temporarily unavailable.');
+  }
+  return { data: { roomId: data.room_id }, error: null };
+}
+
 export async function joinRoom(roomId) {
-  const supabase = await createClient();
+  try {
+    const supabase = await createClient();
+    const user = await requireUser(supabase);
+    await requireRoomAssurance(supabase);
+    if (!isUuid(roomId)) throw new AccessError(400, 'Invalid room ID.');
 
-  // 1. Get the authenticated user
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  // 2. If user is null: stop, return authentication error
-  if (userError || !user) {
-    console.error('[joinRoom] Auth error: User is null or unauthenticated.', userError);
-    return {
-      data: null,
-      error: {
-        error: 'not_authenticated',
-        message: 'Authentication required. You must be signed in to join a room.',
-      },
-    };
-  }
-
-  // Temporary console logs for user.id and room.id
-  console.log('=== JOIN ROOM: DEVELOPMENT LOGS ===');
-  console.log('user.id:', user.id);
-  console.log('room.id:', roomId);
-
-  // 3. Check whether the user is already a member
-  const { data: existingMember, error: checkError } = await supabase
-    .from('room_members')
-    .select('*')
-    .eq('room_id', roomId)
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (checkError) {
-    console.error('[joinRoom] Error checking existing membership:', checkError);
-    return { data: null, error: { error: 'db_error', message: checkError.message } };
-  }
-
-  // 4. If already a member: do not insert again, return success
-  if (existingMember) {
-    console.log(`[joinRoom] User ${user.id} is already a member of room ${roomId}. Continuing to room.`);
-    console.log('==================================');
-    return { data: { roomId, userId: user.id, alreadyMember: true }, error: null };
-  }
-
-  // 5. Otherwise insert payload
-  const insertPayload = {
-    room_id: roomId,
-    user_id: user.id,
-    role: 'member',
-  };
-
-  console.log('insert payload:', JSON.stringify(insertPayload, null, 2));
-
-  // 6. Wait until the insert succeeds
-  const response = await supabase
-    .from('room_members')
-    .insert(insertPayload);
-
-  console.log('insert response:', JSON.stringify(response, null, 2));
-  console.log('insert error:', JSON.stringify(response.error, null, 2));
-  console.log('==================================');
-
-  if (response.error) {
-    if (
-      response.error.message?.startsWith('ROOM_FULL:') ||
-      response.error.details?.startsWith('ROOM_FULL:')
-    ) {
-      return { data: null, error: { error: 'room_full', message: 'This room is full.' } };
+    try {
+      await requireActiveRoom(supabase, user.id, roomId);
+      return await admitRoom(user.id, roomId);
+    } catch (error) {
+      if (!(error instanceof AccessError) || error.status !== 403) throw error;
     }
-    if (response.error.code === '23505') {
-      // Primary key / unique constraint collision -> user is already member
-      return { data: { roomId, userId: user.id, alreadyMember: true }, error: null };
-    }
-    return { data: null, error: { error: 'db_error', message: response.error.message } };
-  }
 
-  revalidatePath('/study-rooms');
-  return { data: { roomId, userId: user.id, alreadyMember: false }, error: null };
+    // The admission procedure performs the final private invite, room state,
+    // and locked capacity checks. Calling it for every nonmember avoids a
+    // visibility probe that would hide a valid friend invitation.
+    return await admitRoom(user.id, roomId);
+  } catch (error) {
+    return admissionFailure(error);
+  }
 }
 
-// ─── leaveRoom ───────────────────────────────────────────────────────────────
+export async function joinRoomByCode(roomCode) {
+  try {
+    const supabase = await createClient();
+    const user = await requireUser(supabase);
+    await requireRoomAssurance(supabase);
+    if (typeof roomCode !== 'string' || roomCode.length > 32) throw new AccessError(400, 'Invalid room code.');
+    const code = roomCode.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6,8}$/.test(code)) throw new AccessError(400, 'Invalid room code.');
+    await reserveQuota(user.id, 'room_code');
+    return await admitRoom(user.id, null, code);
+  } catch (error) {
+    return admissionFailure(error);
+  }
+}
+
+export async function getRoomInviteCode(roomId) {
+  try {
+    const supabase = await createClient();
+    const user = await requireUser(supabase);
+    const room = await requireActiveRoom(supabase, user.id, roomId);
+    if (room.created_by !== user.id) throw new AccessError(403, 'Only the room owner can view the invite code.');
+    const { data, error } = await supabase.rpc('get_focusroom_invite_code', { p_room_id: roomId });
+    if (error || !data) throw new AccessError(503, 'Invite code is unavailable.');
+    return { data, error: null };
+  } catch (error) {
+    return admissionFailure(error);
+  }
+}
+
+// ─── getMyJoinedRoomsAction ───────────────────────────────────────────
 
 /**
- * Deletes the current user's room_members row.
- * After deletion, counts remaining members in the room.
- * If the count reaches 0 (the last person — host or member — has left),
- * the room's status is set to 'closed' so it no longer appears as LIVE.
- *
- * Confirmed valid room_status enum values: 'active', 'archived', 'closed'.
- * 'closed' is used because the session ended naturally (all members left),
- * as opposed to 'archived' which implies an intentional owner action.
- *
- * @returns {{ data: null, error: object | null }}
+ * Returns the logged-in user's recently visited rooms ordered by most recent session.
+ * Uses study_sessions (not room_members) so rooms remain visible even after leaving.
  */
+export async function getMyJoinedRoomsAction() {
+  const supabase = await createClient();
+  const { data: { user }, error: authErr } = await supabase.auth.getUser();
+
+  if (authErr || !user) {
+    return { data: [], error: null };
+  }
+
+  const { data, error } = await supabase
+    .from('study_sessions')
+    .select(`
+      room_id,
+      started_at,
+      study_rooms (
+        id, name, description, subject, status, is_private, max_members,
+        created_by, created_at, updated_at, difficulty, language,
+        room_members ( user_id, role, profiles ( full_name, avatar_url ) )
+      )
+    `)
+    .eq('user_id', user.id)
+    .not('room_id', 'is', null)
+    .order('started_at', { ascending: false })
+    .limit(50);
+
+  if (error || !data) return { data: [], error: error?.message };
+
+  // Deduplicate by room_id — keep the most recent active room the user can see.
+  const seen = new Set();
+  const recentRows = [];
+  for (const row of data) {
+    if (!row.study_rooms || row.study_rooms.status !== 'active' || seen.has(row.room_id)) continue;
+    seen.add(row.room_id);
+    recentRows.push(row);
+    if (recentRows.length >= 5) break;
+  }
+  if (!recentRows.length) return { data: [], error: null };
+  const ids = recentRows.map((row) => row.room_id);
+  const [publicCounts, memberCounts] = await Promise.all([
+    supabase.rpc('focusroom_public_room_counts', { p_rooms: ids.filter((id) => {
+      const room = recentRows.find((row) => row.room_id === id)?.study_rooms;
+      return room && !room.is_private;
+    }) }),
+    supabase.rpc('focusroom_member_room_counts', { p_rooms: ids }),
+  ]);
+  if (publicCounts.error || memberCounts.error) return { data: [], error: 'Room member counts are temporarily unavailable.' };
+  const counts = new Map([...(publicCounts.data || []), ...(memberCounts.data || [])].map((row) => [row.room_id, row.member_count]));
+  const memberIds = new Set((memberCounts.data || []).map((row) => row.room_id));
+  const rooms = recentRows.map((row) => {
+    const room = row.study_rooms;
+    return {
+      ...normaliseRoom({ ...room, member_count: counts.get(room.id) }),
+      isMember: memberIds.has(room.id),
+      joinedAt: row.started_at,
+      lastJoined: row.started_at
+        ? new Date(row.started_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
+        : 'Recently',
+    };
+  });
+
+  return { data: rooms, error: null };
+}
+
+export async function getInviteableRooms() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { data: [], error: 'Sign in required.' };
+  const { data, error } = await supabase.from('room_members').select('study_rooms(id,name,status)')
+    .eq('user_id', user.id).limit(50);
+  if (error) return { data: [], error: 'Could not load your rooms.' };
+  return { data: (data || []).map((row) => row.study_rooms).filter((room) => room?.status === 'active'), error: null };
+}
+
+export async function getPublicRoomMemberCounts(roomIds) {
+  const ids = Array.isArray(roomIds) ? [...new Set(roomIds.filter(isUuid))].slice(0, 100) : [];
+  if (!ids.length) return { data: [], error: null };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { data: [], error: 'Sign in required.' };
+  const { data, error } = await supabase.rpc('focusroom_public_room_counts', { p_rooms: ids });
+  return error ? { data: [], error: 'Room counts are temporarily unavailable.' } : { data: data || [], error: null };
+}
+
 export async function leaveRoom(roomId) {
   const supabase = await createClient();
-  const { user, error: authErr } = await getAuthUser(supabase);
-  
-  console.log('=== LEAVE ROOM SERVER ACTION START ===');
-  console.log('Authenticated user id:', user ? user.id : 'null');
-  console.log('Room id:', roomId);
-  console.log('Delete query payload: room_id =', roomId, ', user_id =', user ? user.id : 'null');
+  const { error: authError } = await getAuthUser(supabase);
+  if (authError) return { data: null, error: authError };
 
-  if (authErr) {
-    console.error('Authentication error:', authErr);
-    console.log('=== LEAVE ROOM SERVER ACTION END ===');
-    return { data: null, error: authErr };
+  const { data, error } = await supabase.rpc('leave_focusroom', { p_room_id: roomId });
+  if (error || !['left', 'absent', 'last_host'].includes(data)) {
+    return { data: null, error: { error: 'db_error', message: 'Could not leave the room.' } };
   }
-
-  // Step 1: Delete this user's membership row
-  const deleteResponse = await supabase
-    .from('room_members')
-    .delete()
-    .eq('room_id', roomId)
-    .eq('user_id', user.id)
-    .select();
-
-  console.log('Delete response:', JSON.stringify(deleteResponse.data, null, 2));
-  console.log('Delete error:', JSON.stringify(deleteResponse.error, null, 2));
-
-  if (deleteResponse.error) {
-    if (deleteResponse.error.message?.startsWith('LAST_HOST:') || deleteResponse.error.details?.startsWith('LAST_HOST:')) {
-      console.log('=== LEAVE ROOM SERVER ACTION END (LAST_HOST ERROR) ===');
-      return {
-        data: null,
-        error: {
-          error: 'last_host',
-          message: 'Transfer host role before leaving, or delete the room instead.',
-        },
-      };
-    }
-    console.log('=== LEAVE ROOM SERVER ACTION END (DB ERROR) ===');
-    return { data: null, error: { error: 'db_error', message: deleteResponse.error.message } };
+  if (data === 'last_host') {
+    return { data: null, error: { error: 'last_host', message: 'Close the room before leaving while other members remain.' } };
   }
-
-  // Step 2: Count how many members remain in this room
-  const { count, error: countErr } = await supabase
-    .from('room_members')
-    .select('*', { count: 'exact', head: true })
-    .eq('room_id', roomId);
-
-  console.log('Remaining member count:', countErr ? 'ERROR' : count);
-  if (countErr) {
-    console.error('Count error:', countErr.message);
-  }
-
-  // Step 3: If no members remain, mark the room as 'closed'
-  if (!countErr && count === 0) {
-    const updateResponse = await supabase
-      .from('study_rooms')
-      .update({ status: 'closed', updated_at: new Date().toISOString() })
-      .eq('id', roomId)
-      .select();
-
-    console.log('Status update response:', JSON.stringify(updateResponse.data, null, 2));
-    console.log('Status update error:', JSON.stringify(updateResponse.error, null, 2));
-  }
-
-  console.log('=== LEAVE ROOM SERVER ACTION END ===');
-
   revalidatePath('/study-rooms');
   return { data: null, error: null };
 }
 
-
-
-// ─── updateRoom ──────────────────────────────────────────────────────────────
-
-/**
- * Updates allowed room fields. RLS ensures only hosts/creators can do this.
- * @returns {{ data: object | null, error: object | null }}
- */
 export async function updateRoom(roomId, updates) {
   const supabase = await createClient();
-  const { error: authErr } = await getAuthUser(supabase);
-  if (authErr) return { data: null, error: authErr };
+  const { user, error: authError } = await getAuthUser(supabase);
+  if (authError) return { data: null, error: authError };
 
-  const allowed = {};
-  if (updates.name !== undefined)        allowed.name        = updates.name;
-  if (updates.description !== undefined) allowed.description = updates.description;
-  if (updates.subject !== undefined)     allowed.subject     = updates.subject;
-  if (updates.is_private !== undefined)  allowed.is_private  = updates.is_private;
-  if (updates.max_members !== undefined) allowed.max_members = Number(updates.max_members);
-  if (updates.status !== undefined)      allowed.status      = updates.status;
-  allowed.updated_at = new Date().toISOString();
-
-  const { data, error } = await supabase
-    .from('study_rooms')
-    .update(allowed)
-    .eq('id', roomId)
-    .select()
-    .single();
-
-  if (error) {
-    if (error.code === '42501' || error.message?.toLowerCase().includes('policy')) {
-      return { data: null, error: { error: 'not_authorized', message: 'You are not authorized to update this room.' } };
-    }
-    return { data: null, error: { error: 'db_error', message: error.message } };
+  const metadata = Object.fromEntries(
+    ['name', 'description', 'subject', 'is_private'].filter((key) => updates[key] !== undefined)
+      .map((key) => [key, updates[key]])
+  );
+  const lifecycle = updates.status !== undefined || updates.max_members !== undefined;
+  if (lifecycle && (Object.keys(metadata).length ||
+      (updates.status !== undefined && updates.max_members !== undefined) ||
+      (updates.status !== undefined && updates.status !== 'closed'))) {
+    return { data: null, error: { error: 'validation', message: 'Submit closure or capacity changes separately.' } };
   }
+
+  if (lifecycle) {
+    const { error } = await supabase.rpc('manage_focusroom', {
+      p_room_id: roomId,
+      p_action: updates.status === 'closed' ? 'close' : 'capacity',
+      p_capacity: updates.max_members === undefined ? null : Number(updates.max_members),
+    });
+    if (error) return { data: null, error: { error: 'db_error', message: 'Could not update the room lifecycle.' } };
+  }
+
+  const rooms = supabase.from('study_rooms');
+  const columns = 'id, name, description, subject, is_private, max_members, status';
+  const query = Object.keys(metadata).length ? rooms.update(metadata).select(columns) : rooms.select(columns);
+  const { data, error } = await query.eq('id', roomId).eq('created_by', user.id).single();
+  if (error) return { data: null, error: { error: 'db_error', message: 'Could not update the room.' } };
 
   revalidatePath('/study-rooms');
   return { data, error: null };
 }
 
-// ─── deleteRoom ──────────────────────────────────────────────────────────────
-
-/**
- * Deletes a room. RLS ensures only the creator can delete.
- * @returns {{ data: null, error: object | null }}
- */
 export async function deleteRoom(roomId) {
-  const supabase = await createClient();
-  const { error: authErr } = await getAuthUser(supabase);
-  if (authErr) return { data: null, error: authErr };
-
-  const { error } = await supabase
-    .from('study_rooms')
-    .delete()
-    .eq('id', roomId);
-
-  if (error) {
-    if (error.code === '42501' || error.message?.toLowerCase().includes('policy')) {
-      return { data: null, error: { error: 'not_authorized', message: 'You are not authorized to delete this room.' } };
-    }
-    return { data: null, error: { error: 'db_error', message: error.message } };
-  }
-
-  revalidatePath('/study-rooms');
-  return { data: null, error: null };
+  return updateRoom(roomId, { status: 'closed' });
 }
-
-// ─── joinRoomByCode ──────────────────────────────────────────────────────────
-
-/**
- * Verifies a room code, joins the room using the existing joinRoom action,
- * and returns the roomId for redirection.
- *
- * @param {string} roomCode
- * @returns {{ data: { roomId: string } | null, error: object | null }}
- */
-export async function joinRoomByCode(roomCode) {
-  const cleanedCode = (roomCode || '').trim().toUpperCase();
-  console.log('=== JOIN BY CODE: DEVELOPMENT LOGS ===');
-  console.log('entered room code:', roomCode);
-  console.log('trimmed room code:', (roomCode || '').trim());
-  console.log('uppercase/lowercase converted code:', cleanedCode);
-  console.log('room_code used by Join by Code:', cleanedCode);
-
-  if (!cleanedCode) {
-    console.log('=== JOIN BY CODE END (EMPTY CODE) ===');
-    return { data: null, error: { error: 'validation', message: 'Room code is required.' } };
-  }
-
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  
-  console.log('=== JOIN BY CODE: AUTHENTICATION CHECK ===');
-  console.log('auth.getUser() error:', authError);
-  console.log('auth.uid():', user ? user.id : 'null');
-  console.log('has valid authenticated session:', !!user);
-
-  // Use the admin client to bypass SELECT RLS policies for private rooms
-  // The service_role now has the proper DB grants.
-  const adminSupabase = createAdminClient();
-  const { data: room, error: findError } = await adminSupabase
-    .from('study_rooms')
-    .select('id, room_code, name, is_private')
-    .eq('room_code', cleanedCode)
-    .maybeSingle();
-
-  console.log('Supabase findRoomByCode response data:', JSON.stringify(room, null, 2));
-  console.log('Supabase findRoomByCode response error:', JSON.stringify(findError, null, 2));
-
-  if (findError) {
-    console.log('=== JOIN BY CODE END (DB ERROR) ===');
-    return { data: null, error: { error: 'db_error', message: findError.message } };
-  }
-
-  if (!room) {
-    console.log('=== JOIN BY CODE END (NOT FOUND) ===');
-    return { data: null, error: { error: 'not_found', message: 'No room found with this code. Please check and try again.' } };
-  }
-
-  // Call the existing joinRoom server action to handle authorization, capacity checks, and insert
-  const joinResult = await joinRoom(room.id);
-  console.log('joinRoom server action response:', JSON.stringify(joinResult, null, 2));
-  console.log('=== JOIN BY CODE END (SUCCESS) ===');
-
-  if (joinResult.error) {
-    return { data: null, error: joinResult.error };
-  }
-
-  return { data: { roomId: room.id }, error: null };
-}
-
